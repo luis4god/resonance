@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Databases & local data archives
+*.db
+*.db-wal
+*.db-shm
+*.db.bak
+*.sqlite
+*.sqlite3
+*.zip
+
+# Environment & build artifacts
+.env
+.env.*
+dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
