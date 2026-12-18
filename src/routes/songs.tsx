@@ -142,6 +142,17 @@ Y observa cómo se [D]ve
               </div>
               <div class="form-group">
                 <label for="chordproContent">Contenido ChordPro</label>
+                <div class="chordpro-quick-inserts mb-2" aria-label="Insertar directivas rápidas">
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-guitar: }">+ 🎸 Guitarra</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-lead: }">+ ⚡ Líder</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-keyboard: }">+ 🎹 Teclado</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-bass: }">+ 🎸 Bajo</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-drums: }">+ 🥁 Batería</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-vocals: }">+ 🎤 Voces</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drum_groove: coro 4/4 CR:X....... HH:o.x.o.x. SN:..o...o. KK:o..oo...}">+ Groove Batería</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drums: coro | f | }">+ Usar Groove</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="[*STOP]">+ [*STOP]</button>
+                </div>
                 <textarea
                   id="chordproContent"
                   name="chordproContent"
@@ -207,8 +218,10 @@ songs.post("/preview", async (c) => {
   const content = body.chordproContent as string;
   const transpose = Number(body.transpose || 0);
   const nashville = body.nashville === "1" || body.nashville === "true";
+  const instrument = (body.instrument as string) || undefined;
+  const showAllCues = body.showAllCues === "1" || body.showAllCues === "true" || !instrument;
   if (!content) return c.html("<div></div>");
-  const html = renderMusicianHTML(content, transpose, { nashville });
+  const html = renderMusicianHTML(content, transpose, { nashville, instrument, showAllCues });
   return c.html(html);
 });
 
@@ -361,6 +374,17 @@ songs.get("/:id/edit", (c) => {
               </div>
               <div class="form-group">
                 <label for="chordproContent">Contenido ChordPro</label>
+                <div class="chordpro-quick-inserts mb-2" aria-label="Insertar directivas rápidas">
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-guitar: }">+ 🎸 Guitarra</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-lead: }">+ ⚡ Líder</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-keyboard: }">+ 🎹 Teclado</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-bass: }">+ 🎸 Bajo</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-drums: }">+ 🥁 Batería</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-vocals: }">+ 🎤 Voces</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drum_groove: coro 4/4 CR:X....... HH:o.x.o.x. SN:..o...o. KK:o..oo...}">+ Groove Batería</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drums: coro | f | }">+ Usar Groove</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="[*STOP]">+ [*STOP]</button>
+                </div>
                 <textarea
                   id="chordproContent"
                   name="chordproContent"

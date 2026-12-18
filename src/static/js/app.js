@@ -177,6 +177,31 @@ document.addEventListener("DOMContentLoaded", () => {
     input.addEventListener("search", applyFilter);
   });
 
+  // 2b. ChordPro Editor quick-insert directive chips
+  document.querySelectorAll("[data-insert-snippet]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.insertTarget;
+      const snippet = btn.dataset.insertSnippet || "";
+      const textarea = document.getElementById(targetId);
+      if (!textarea) return;
+
+      const start = textarea.selectionStart ?? textarea.value.length;
+      const end = textarea.selectionEnd ?? textarea.value.length;
+      const prefix = start > 0 && textarea.value[start - 1] !== "\n" && snippet.startsWith("{") ? "\n" : "";
+      const suffix = snippet.startsWith("{") ? "\n" : "";
+      const toInsert = prefix + snippet + suffix;
+
+      textarea.value = textarea.value.slice(0, start) + toInsert + textarea.value.slice(end);
+      // Place cursor right before closing "}" if it's a comment/directive ending with ": }" or "| }"
+      const cursorPos = snippet.endsWith(" }")
+        ? start + prefix.length + snippet.length - 1
+        : start + toInsert.length;
+      textarea.focus();
+      textarea.setSelectionRange(cursorPos, cursorPos);
+      textarea.dispatchEvent(new Event("keyup", { bubbles: true }));
+    });
+  });
+
   // 3. Mobile Navigation Drawer
   const drawer = document.getElementById("mobile-drawer");
   const openBtn = document.getElementById("drawer-open");

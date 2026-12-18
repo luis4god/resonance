@@ -1500,6 +1500,70 @@
     font-size: 0.88rem;
   }
 
+  .line-cue {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-style: normal;
+    color: var(--text-primary);
+    background: rgba(14, 165, 233, 0.1);
+    border: 1px solid rgba(14, 165, 233, 0.3);
+    border-radius: var(--radius-sm);
+    padding: 0.3rem 0.6rem;
+    margin-block: 0.15rem;
+    font-size: 0.82rem;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .line-cue.cue-drums {
+    background: rgba(245, 158, 11, 0.1);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+
+  .cue-badge {
+    font-weight: 700;
+    font-size: 0.75rem;
+    color: var(--accent-primary);
+    white-space: nowrap;
+  }
+
+  .chord-annotation {
+    color: #090d16;
+    background: #fbbf24;
+    border-radius: 4px;
+    padding: 0.05rem 0.35rem;
+    font-size: 0.72em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .chordpro-quick-inserts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .quick-insert-chip {
+    min-block-size: 30px;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+
+  .quick-insert-chip:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: rgba(245, 158, 11, 0.1);
+  }
+
   .line-empty {
     block-size: 0.45rem;
   }

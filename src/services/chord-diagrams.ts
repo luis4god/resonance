@@ -81,7 +81,7 @@ export function extractUniqueChords(chordproContent: string, transpose: number =
     for (const line of section.lines) {
       if (line.type === "lyric" && Array.isArray(line.content)) {
         for (const seg of line.content) {
-          if (seg.chord) {
+          if (seg.chord && !seg.chord.startsWith("*")) {
             const transposed = transposeChord(seg.chord, transpose, useFlats);
             if (!seen.has(transposed)) {
               seen.add(transposed);
@@ -453,6 +453,107 @@ interface DrumGroovePreset {
   hihat: { step: number; open?: boolean }[];
   snare: { step: number; rim?: boolean }[];
   kick: number[];
+  note?: string;            // optional custom drummer cue note
+}
+
+function parseDynamicLevel(dyn?: string): { intensity: 1 | 2 | 3 | 4; label: string } | null {
+  if (!dyn) return null;
+  const d = dyn.trim().toLowerCase();
+  if (d === "p" || d === "pp" || d.includes("suave")) return { intensity: 1, label: "p · Suave" };
+  if (d === "mp" || d.includes("medio")) return { intensity: 2, label: "mp · Medio" };
+  if (d === "mf" || d.includes("creciendo")) return { intensity: 3, label: "mf · Creciendo" };
+  if (d === "f" || d.includes("fuerte")) return { intensity: 4, label: "f · Fuerte" };
+  if (d === "ff" || d.includes("climax") || d.includes("clímax")) return { intensity: 4, label: "ff · Clímax" };
+  return null;
+}
+
+/**
+ * Parses an Option B custom groove definition:
+ * {x_drum_groove: coro 4/4 CR:X....... HH:o.x.o.x. SN:..o...o. KK:o..oo...}
+ */
+export function parseCustomDrumGroove(
+  name: string,
+  body: string,
+  dynamicOverride?: string,
+  note?: string
+): DrumGroovePreset | null {
+  const tokens = body.trim().split(/\s+/);
+  let isCompound68 = false;
+  const tracks: Record<string, string> = {};
+
+  for (const tok of tokens) {
+    if (tok === "6/8" || tok === "12/8") {
+      isCompound68 = true;
+    } else if (/^[A-Za-z0-9]+:/.test(tok)) {
+      const idx = tok.indexOf(":");
+      const key = tok.slice(0, idx).toUpperCase();
+      const pattern = tok.slice(idx + 1).replace(/\|/g, "");
+      if (pattern.length > 0) {
+        tracks[key] = pattern;
+      }
+    }
+  }
+
+  const maxLen = Math.max(0, ...Object.values(tracks).map((p) => p.length));
+  if (maxLen === 0) return null;
+
+  let steps: string[];
+  if (isCompound68 || maxLen === 6) {
+    steps = ["1", "2", "3", "4", "5", "6"].slice(0, maxLen);
+  } else if (maxLen === 16) {
+    steps = ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"];
+  } else if (maxLen === 8) {
+    steps = ["1", "&", "2", "&", "3", "&", "4", "&"];
+  } else {
+    steps = Array.from({ length: maxLen }, (_, i) => String(i + 1));
+  }
+
+  const crash: number[] = [];
+  const hihat: { step: number; open?: boolean }[] = [];
+  const snare: { step: number; rim?: boolean }[] = [];
+  const kick: number[] = [];
+
+  const crPat = tracks["CR"] || "";
+  for (let i = 0; i < crPat.length; i++) {
+    if (crPat[i] !== "." && crPat[i] !== "-") crash.push(i);
+  }
+
+  const hhPat = tracks["HH"] || tracks["RD"] || "";
+  for (let i = 0; i < hhPat.length; i++) {
+    const ch = hhPat[i];
+    if (ch !== "." && ch !== "-") {
+      hihat.push({ step: i, open: ch === "o" || ch === "O" });
+    }
+  }
+
+  const snPat = tracks["SN"] || "";
+  for (let i = 0; i < snPat.length; i++) {
+    const ch = snPat[i];
+    if (ch !== "." && ch !== "-") {
+      snare.push({ step: i, rim: ch === "r" || ch === "R" || ch === "g" });
+    }
+  }
+
+  const kkPat = tracks["KK"] || tracks["BD"] || "";
+  for (let i = 0; i < kkPat.length; i++) {
+    if (kkPat[i] !== "." && kkPat[i] !== "-") kick.push(i);
+  }
+
+  const dyn = parseDynamicLevel(dynamicOverride);
+  const displayName = name.charAt(0).toUpperCase() + name.slice(1);
+
+  return {
+    id: `custom-${name}-${dynamicOverride || "std"}-${note ? "n" : "0"}`,
+    name: `${displayName} (Custom)`,
+    dynamicLabel: dyn ? dyn.label : "Custom",
+    intensity: dyn ? dyn.intensity : 3,
+    steps,
+    crash,
+    hihat,
+    snare,
+    kick,
+    note
+  };
 }
 
 function getDrumGrooveForSection(label: string, sectionType: string, isCompound68: boolean): DrumGroovePreset {
@@ -651,21 +752,49 @@ function renderDrumBeatGridSVG(groove: DrumGroovePreset): string {
 
 export function renderDrumsRoadmapHTML(chordproContent: string): string {
   const parsed = parseChordPro(chordproContent);
-  const timeMatch = chordproContent.match(/\{(?:time|compas)\s*:\s*([^}]+)\}/i);
-  const timeSig = timeMatch ? timeMatch[1].trim() : "4/4";
+  const timeSig = parsed.time || "4/4";
   const isCompound68 = timeSig.startsWith("6/8");
   const beatsPerBar = timeSig.startsWith("3/") ? 3 : isCompound68 ? 6 : 4;
-  const bpm = parsed.tempo || 0;
+  const bpm = Number(parsed.tempo) || 0;
 
   const activeSections = parsed.sections
     .map((sec, originalIdx) => ({ sec, originalIdx }))
-    .filter(({ sec }) => sec.lines.some((l) => l.type === "lyric" || l.type === "comment"));
+    .filter(({ sec }) => sec.drumCue || sec.lines.some((l) => l.type === "lyric" || l.type === "comment"));
 
   const sectionCards = activeSections.map(({ sec, originalIdx }, displayIdx) => {
     const label = sec.label || `Sección ${displayIdx + 1}`;
-    const groove = getDrumGrooveForSection(label, sec.type, isCompound68);
+    const drumCommentNote = sec.lines
+      .filter((l) => l.type === "comment" && l.instrument === "drums" && typeof l.content === "string")
+      .map((l) => l.content as string)
+      .join(" · ");
+
+    let groove: DrumGroovePreset | null = null;
+    if (sec.drumCue) {
+      const defBody = parsed.drumGrooves[sec.drumCue.grooveName];
+      const combinedNote = [sec.drumCue.note, drumCommentNote].filter(Boolean).join(" · ") || undefined;
+      if (defBody) {
+        groove = parseCustomDrumGroove(sec.drumCue.grooveName, defBody, sec.drumCue.dynamic, combinedNote);
+      } else {
+        // Fallback if groove name matches a built-in preset name
+        const base = getDrumGrooveForSection(sec.drumCue.grooveName, sec.type, isCompound68);
+        const dyn = parseDynamicLevel(sec.drumCue.dynamic);
+        groove = {
+          ...base,
+          id: `${base.id}-${originalIdx}`,
+          dynamicLabel: dyn ? dyn.label : base.dynamicLabel,
+          intensity: dyn ? dyn.intensity : base.intensity,
+          note: combinedNote
+        };
+      }
+    }
+
+    if (!groove) {
+      const base = getDrumGrooveForSection(label, sec.type, isCompound68);
+      groove = drumCommentNote ? { ...base, id: `${base.id}-n${originalIdx}`, note: drumCommentNote } : base;
+    }
+
     const barsHtml = [1, 2, 3, 4]
-      .map((lvl) => `<span class="dyn-bar dyn-lvl-${lvl} ${lvl <= groove.intensity ? "is-lit" : ""}"></span>`)
+      .map((lvl) => `<span class="dyn-bar dyn-lvl-${lvl} ${lvl <= groove!.intensity ? "is-lit" : ""}"></span>`)
       .join("");
 
     return {
@@ -710,6 +839,7 @@ export function renderDrumsRoadmapHTML(chordproContent: string): string {
           <span class="font-semibold text-primary">${g.name}</span>
           <span class="badge badge-outline badge-sm">${g.dynamicLabel}</span>
         </div>
+        ${g.note ? `<div class="drum-groove-note text-xs text-warning mb-2">🥁 ${g.note}</div>` : ""}
         ${renderDrumBeatGridSVG(g)}
         <div class="diagram-legend mt-1">
           <span>◆ Crash</span>

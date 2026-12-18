@@ -743,8 +743,9 @@ live.get("/services/:id/live", (c) => {
               b.classList.toggle('is-active', active);
               b.setAttribute('aria-selected', active ? 'true' : 'false');
             });
-            if (shouldFetch && diagramsOpen && activeChordPro) {
-              renderActiveDiagrams();
+            if (shouldFetch && activeChordPro) {
+              if (diagramsOpen) renderActiveDiagrams();
+              renderActiveSong();
             }
           }
           setDiagramInstrument(activeDiagramInst, false);
@@ -919,13 +920,18 @@ live.get("/services/:id/live", (c) => {
               ? activeTransposeOffset
               : activeTransposeOffset - localCapo;
 
+            const cueInstrument = hideChords ? 'vocals' : activeDiagramInst;
+            const showAll = currentRole === 'leader' || currentRole === 'admin';
+
             fetch('/songs/preview', {
               method: 'POST',
               headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
               body:
                 'chordproContent=' + encodeURIComponent(activeChordPro) +
                 '&transpose=' + effectiveTranspose +
-                (useNashville ? '&nashville=1' : '')
+                (useNashville ? '&nashville=1' : '') +
+                '&instrument=' + encodeURIComponent(cueInstrument) +
+                (showAll ? '&showAllCues=1' : '')
             })
             .then(res => res.text())
             .then(html => {

@@ -6,12 +6,20 @@ export interface ChordSegment {
 export interface ChordProLine {
   type: "lyric" | "comment" | "empty";
   content?: ChordSegment[] | string;
+  instrument?: string; // e.g. "guitar", "lead", "keyboard", "bass", "drums", "vocals"
   raw: string;
+}
+
+export interface SectionDrumDirective {
+  grooveName: string;
+  dynamic?: string;
+  note?: string;
 }
 
 export interface ChordProSection {
   type: "verse" | "chorus" | "bridge" | "intro" | "outro" | "tag" | "default";
   label?: string;
+  drumCue?: SectionDrumDirective;
   lines: ChordProLine[];
 }
 
@@ -20,12 +28,34 @@ export interface ParsedChordPro {
   artist: string;
   key: string;
   tempo: string;
+  time: string;
+  drumGrooves: Record<string, string>;
   sections: ChordProSection[];
 }
 
-// Regex definitions
+// Regex definitions (supports hyphenated conditional directives like {comment-drums: ...})
 const CHORD_REGEX = /\[([^\]]+)\]/g;
-const DIRECTIVE_REGEX = /^\{(\w+)(?::?\s*(.+))?\}$/;
+const DIRECTIVE_REGEX = /^\{([\w-]+)(?::?\s*(.+))?\}$/;
+
+const INSTRUMENT_CUE_META: Record<string, { icon: string; label: string }> = {
+  guitar: { icon: "🎸", label: "Guitarra" },
+  lead: { icon: "⚡", label: "Guitarra Líder" },
+  keyboard: { icon: "🎹", label: "Teclado" },
+  keys: { icon: "🎹", label: "Teclado" },
+  bass: { icon: "🎸", label: "Bajo" },
+  drums: { icon: "🥁", label: "Batería" },
+  vocals: { icon: "🎤", label: "Voces" }
+};
+
+function normalizeCueInstrument(raw: string): string {
+  const k = raw.trim().toLowerCase();
+  if (k === "keys" || k === "piano" || k === "teclado") return "keyboard";
+  if (k === "guitarra") return "guitar";
+  if (k === "bajo") return "bass";
+  if (k === "bateria" || k === "batería") return "drums";
+  if (k === "voz" || k === "voces" || k === "choir" || k === "coro") return "vocals";
+  return k;
+}
 
 export function parseChordPro(content: string): ParsedChordPro {
   const result: ParsedChordPro = {
@@ -33,6 +63,8 @@ export function parseChordPro(content: string): ParsedChordPro {
     artist: "",
     key: "",
     tempo: "",
+    time: "",
+    drumGrooves: {},
     sections: []
   };
 
@@ -53,6 +85,18 @@ export function parseChordPro(content: string): ParsedChordPro {
       const name = directiveMatch[1].toLowerCase();
       const val = directiveMatch[2] ? directiveMatch[2].trim() : "";
 
+      // Conditional instrument comment: {comment-guitar: ...} / {c-drums: ...}
+      const condCommentMatch = name.match(/^(?:comment|c)-([\w-]+)$/);
+      if (condCommentMatch) {
+        currentSection.lines.push({
+          type: "comment",
+          content: val,
+          instrument: normalizeCueInstrument(condCommentMatch[1]),
+          raw: line
+        });
+        continue;
+      }
+
       switch (name) {
         case "title":
         case "t":
@@ -69,9 +113,37 @@ export function parseChordPro(content: string): ParsedChordPro {
         case "tempo":
           result.tempo = val;
           break;
+        case "time":
+        case "compas":
+          result.time = val;
+          break;
+        case "x_drum_groove": {
+          // Format: {x_drum_groove: <name> [4/4|6/8] CR:... HH:... SN:... KK:...}
+          const spaceIdx = val.search(/\s/);
+          if (spaceIdx > 0) {
+            const grooveName = val.slice(0, spaceIdx).trim().toLowerCase();
+            const grooveBody = val.slice(spaceIdx + 1).trim();
+            if (grooveName && grooveBody) {
+              result.drumGrooves[grooveName] = grooveBody;
+            }
+          }
+          break;
+        }
+        case "x_drums": {
+          // Format: {x_drums: <grooveName> [| dynamic] [| note]}
+          const parts = val.split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+          if (parts.length > 0) {
+            currentSection.drumCue = {
+              grooveName: parts[0].toLowerCase(),
+              dynamic: parts[1] || undefined,
+              note: parts[2] || undefined
+            };
+          }
+          break;
+        }
         case "start_of_verse":
         case "sov":
-          if (currentSection.lines.length > 0) {
+          if (currentSection.lines.length > 0 || currentSection.drumCue) {
             result.sections.push(currentSection);
           }
           currentSection = { type: "verse", label: val || "Verse", lines: [] };
@@ -83,7 +155,7 @@ export function parseChordPro(content: string): ParsedChordPro {
           break;
         case "start_of_chorus":
         case "soc":
-          if (currentSection.lines.length > 0) {
+          if (currentSection.lines.length > 0 || currentSection.drumCue) {
             result.sections.push(currentSection);
           }
           currentSection = { type: "chorus", label: val || "Chorus", lines: [] };
@@ -95,7 +167,7 @@ export function parseChordPro(content: string): ParsedChordPro {
           break;
         case "start_of_bridge":
         case "sob":
-          if (currentSection.lines.length > 0) {
+          if (currentSection.lines.length > 0 || currentSection.drumCue) {
             result.sections.push(currentSection);
           }
           currentSection = { type: "bridge", label: val || "Bridge", lines: [] };
@@ -326,10 +398,12 @@ function groupSegmentsIntoWords(segments: ChordSegment[]): WordUnit[] {
 export function renderMusicianHTML(
   chordproContent: string,
   transpose: number = 0,
-  options?: { nashville?: boolean }
+  options?: { nashville?: boolean; instrument?: string; showAllCues?: boolean }
 ): string {
   const parsed = parseChordPro(chordproContent);
   const useNashville = Boolean(options?.nashville);
+  const activeInstrument = options?.instrument ? normalizeCueInstrument(options.instrument) : undefined;
+  const showAllCues = Boolean(options?.showAllCues);
   let html = `<div class="chordpro-musician-view">`;
 
   // Determine effective key index & flat preference
@@ -377,9 +451,18 @@ export function renderMusicianHTML(
       if (line.type === "empty") {
         html += `<div class="line line-empty">&nbsp;</div>`;
       } else if (line.type === "comment") {
-        html += `<div class="line line-comment">${line.content}</div>`;
+        if (line.instrument) {
+          // Instrument-specific cue: show if matching active instrument or showAllCues
+          if (!showAllCues && activeInstrument && line.instrument !== activeInstrument) {
+            return;
+          }
+          const meta = INSTRUMENT_CUE_META[line.instrument] || { icon: "🎵", label: line.instrument };
+          html += `<div class="line line-comment line-cue cue-${line.instrument}"><span class="cue-badge">${meta.icon} ${meta.label}</span> <span>${line.content}</span></div>`;
+        } else {
+          html += `<div class="line line-comment">${line.content}</div>`;
+        }
       } else if (line.type === "lyric" && Array.isArray(line.content)) {
-        // Check if the line actually has chords
+        // Check if the line actually has chords or annotations
         const hasChords = line.content.some((seg) => seg.chord !== undefined);
 
         if (hasChords) {
@@ -393,12 +476,18 @@ export function renderMusicianHTML(
               unit.pairs.forEach((seg) => {
                 html += `<span class="segment">`;
                 if (seg.chord) {
-                  const transposedChord = transposeChord(seg.chord, transpose, useFlats);
-                  const displayChord =
-                    useNashville && effectiveKeyIdx !== -1
-                      ? chordToNashville(transposedChord, effectiveKeyIdx)
-                      : transposedChord;
-                  html += `<span class="chord">${displayChord}</span>`;
+                  if (seg.chord.startsWith("*")) {
+                    // Official ChordPro v6 inline annotation (e.g. [*STOP], [*CRASH]) - never transposed
+                    const cueLabel = seg.chord.slice(1).trim();
+                    html += `<span class="chord chord-annotation">${cueLabel}</span>`;
+                  } else {
+                    const transposedChord = transposeChord(seg.chord, transpose, useFlats);
+                    const displayChord =
+                      useNashville && effectiveKeyIdx !== -1
+                        ? chordToNashville(transposedChord, effectiveKeyIdx)
+                        : transposedChord;
+                    html += `<span class="chord">${displayChord}</span>`;
+                  }
                 } else {
                   html += `<span class="chord empty-chord">&nbsp;</span>`;
                 }
