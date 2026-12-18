@@ -4,6 +4,8 @@ import { requireAuth } from "../middleware/auth.ts";
 import { getServiceWithDetailsById } from "../models/service.ts";
 import { getVoiceLeaderOfBand } from "../models/band.ts";
 import { getOrCreateSetlist, getSetlistItems, resolveEffectiveKey } from "../models/setlist.ts";
+import { getUserPreferences } from "../models/user-preference.ts";
+import { roleNameToDiagramInstrument } from "../services/chord-diagrams.ts";
 import type { User } from "../models/user.ts";
 
 const live = new Hono();
@@ -16,6 +18,8 @@ live.get("/services/:id/live", (c) => {
   if (!service) return c.redirect("/services");
 
   const user = c.get("user") as User;
+  const prefs = getUserPreferences(user.id);
+  const defaultInstrument = roleNameToDiagramInstrument(prefs.primary_role_name);
   const setlist = getOrCreateSetlist(id, user.id);
   const items = getSetlistItems(setlist.id);
 
@@ -146,6 +150,13 @@ live.get("/services/:id/live", (c) => {
         data-user-name={user.display_name}
         data-active-panel="sheet"
         data-setlist-open="true"
+        data-pref-font-scale={prefs.live_font_scale}
+        data-pref-chord-scale={prefs.live_chord_scale}
+        data-pref-two-cols={prefs.live_two_cols}
+        data-pref-hide-chords={prefs.live_hide_chords}
+        data-pref-nashville={prefs.live_nashville}
+        data-pref-capo={prefs.live_capo}
+        data-default-instrument={defaultInstrument}
       >
         {/* Sidebar: Setlist Navigation */}
         <aside class="live-setlist-sidebar card" data-panel="setlist">
@@ -262,6 +273,16 @@ live.get("/services/:id/live", (c) => {
                 >
                   1-4-5
                 </button>
+                <button
+                  type="button"
+                  id="live-diagrams-toggle"
+                  class="live-ctrl-btn"
+                  aria-pressed="false"
+                  aria-controls="live-diagrams-panel"
+                  title="Mostrar u ocultar gráficos de acordes por instrumento"
+                >
+                  📊 Diagramas
+                </button>
                 <select
                   id="live-capo-select"
                   class="live-capo-select"
@@ -314,6 +335,19 @@ live.get("/services/:id/live", (c) => {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Collapsible Instrument Chord Diagrams Strip */}
+          <div class="live-diagrams-panel" id="live-diagrams-panel" hidden>
+            <div class="live-diagrams-toolbar" role="tablist" aria-label="Instrumento para diagramas">
+              <button type="button" class="diagram-inst-btn" data-diagram-inst="guitar">🎸 Guitarra</button>
+              <button type="button" class="diagram-inst-btn" data-diagram-inst="bass">🎸 Bajo</button>
+              <button type="button" class="diagram-inst-btn" data-diagram-inst="keyboard">🎹 Teclado</button>
+              <button type="button" class="diagram-inst-btn" data-diagram-inst="drums">🥁 Batería</button>
+            </div>
+            <div id="live-diagrams-content" class="live-diagrams-content">
+              <p class="text-secondary text-sm">Selecciona una canción para ver los diagramas.</p>
             </div>
           </div>
 
@@ -497,76 +531,69 @@ live.get("/services/:id/live", (c) => {
             }
           });
 
-          // --- Font Size Zoom (persisted in localStorage) ---
-          const FONT_KEY = 'resonance.live.fontScale';
-          const COLS_KEY = 'resonance.live.twoCols';
+          // --- Font Size Zoom (persisted at user level) ---
           const MIN_SCALE = 0.8;
           const MAX_SCALE = 1.7;
           const STEP_SCALE = 0.1;
 
-          let fontScale = parseFloat(localStorage.getItem(FONT_KEY) || '1');
+          let fontScale = parseFloat(grid.dataset.prefFontScale || '1');
           if (Number.isNaN(fontScale) || fontScale < MIN_SCALE || fontScale > MAX_SCALE) fontScale = 1;
 
           const fontResetBtn = document.getElementById('live-font-reset');
-          function applyFontScale(scale) {
+          function applyFontScale(scale, persist = true) {
             fontScale = Math.round(Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale)) * 10) / 10;
             sheetEl.style.setProperty('--live-font-scale', String(fontScale));
             if (fontResetBtn) fontResetBtn.textContent = Math.round(fontScale * 100) + '%';
-            try { localStorage.setItem(FONT_KEY, String(fontScale)); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_font_scale: fontScale });
           }
-          applyFontScale(fontScale);
+          applyFontScale(fontScale, false);
 
-          document.getElementById('live-font-dec')?.addEventListener('click', () => applyFontScale(fontScale - STEP_SCALE));
-          document.getElementById('live-font-inc')?.addEventListener('click', () => applyFontScale(fontScale + STEP_SCALE));
-          fontResetBtn?.addEventListener('click', () => applyFontScale(1));
+          document.getElementById('live-font-dec')?.addEventListener('click', () => applyFontScale(fontScale - STEP_SCALE, true));
+          document.getElementById('live-font-inc')?.addEventListener('click', () => applyFontScale(fontScale + STEP_SCALE, true));
+          fontResetBtn?.addEventListener('click', () => applyFontScale(1, true));
 
-          // --- Independent Chord Size Zoom (persisted in localStorage) ---
-          const CHORD_KEY = 'resonance.live.chordScale';
+          // --- Independent Chord Size Zoom (persisted at user level) ---
           const MIN_CHORD = 0.7;
           const MAX_CHORD = 2.0;
-          let chordScale = parseFloat(localStorage.getItem(CHORD_KEY) || '1');
+          let chordScale = parseFloat(grid.dataset.prefChordScale || '1');
           if (Number.isNaN(chordScale) || chordScale < MIN_CHORD || chordScale > MAX_CHORD) chordScale = 1;
 
           const chordResetBtn = document.getElementById('live-chord-reset');
-          function applyChordScale(scale) {
+          function applyChordScale(scale, persist = true) {
             chordScale = Math.round(Math.min(MAX_CHORD, Math.max(MIN_CHORD, scale)) * 10) / 10;
             sheetEl.style.setProperty('--live-chord-scale', String(chordScale));
             if (chordResetBtn) chordResetBtn.textContent = Math.round(chordScale * 100) + '%';
-            try { localStorage.setItem(CHORD_KEY, String(chordScale)); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_chord_scale: chordScale });
           }
-          applyChordScale(chordScale);
+          applyChordScale(chordScale, false);
 
-          document.getElementById('live-chord-dec')?.addEventListener('click', () => applyChordScale(chordScale - STEP_SCALE));
-          document.getElementById('live-chord-inc')?.addEventListener('click', () => applyChordScale(chordScale + STEP_SCALE));
-          chordResetBtn?.addEventListener('click', () => applyChordScale(1));
+          document.getElementById('live-chord-dec')?.addEventListener('click', () => applyChordScale(chordScale - STEP_SCALE, true));
+          document.getElementById('live-chord-inc')?.addEventListener('click', () => applyChordScale(chordScale + STEP_SCALE, true));
+          chordResetBtn?.addEventListener('click', () => applyChordScale(1, true));
 
-          // --- 2-Column Chord Sheet Toggle (persisted in localStorage) ---
+          // --- 2-Column Chord Sheet Toggle (persisted at user level) ---
           const colsBtn = document.getElementById('live-cols-toggle');
-          let isTwoCols = localStorage.getItem(COLS_KEY) === '1';
-          function applyTwoCols(enabled) {
+          let isTwoCols = grid.dataset.prefTwoCols === '1';
+          function applyTwoCols(enabled, persist = true) {
             isTwoCols = enabled;
             sheetEl.classList.toggle('is-two-col', enabled);
             if (colsBtn) {
               colsBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
               colsBtn.classList.toggle('is-active', enabled);
             }
-            try { localStorage.setItem(COLS_KEY, enabled ? '1' : '0'); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_two_cols: enabled ? 1 : 0 });
           }
-          applyTwoCols(isTwoCols);
-          colsBtn?.addEventListener('click', () => applyTwoCols(!isTwoCols));
+          applyTwoCols(isTwoCols, false);
+          colsBtn?.addEventListener('click', () => applyTwoCols(!isTwoCols, true));
 
-          // --- Local Role-Based Views: Solo Letra, Nashville Numbers, Local Capo ---
-          const HIDE_CHORDS_KEY = 'resonance.live.hideChords';
-          const NASHVILLE_KEY = 'resonance.live.nashville';
-          const CAPO_KEY = 'resonance.live.capo';
-
+          // --- Local Role-Based Views: Solo Letra, Nashville Numbers, Local Capo (persisted at user level) ---
           const hideChordsBtn = document.getElementById('live-hide-chords-btn');
           const nashvilleBtn = document.getElementById('live-nashville-btn');
           const capoSelect = document.getElementById('live-capo-select');
 
-          let hideChords = localStorage.getItem(HIDE_CHORDS_KEY) === '1';
-          let useNashville = localStorage.getItem(NASHVILLE_KEY) === '1';
-          let localCapo = parseInt(localStorage.getItem(CAPO_KEY) || '0', 10);
+          let hideChords = grid.dataset.prefHideChords === '1';
+          let useNashville = grid.dataset.prefNashville === '1';
+          let localCapo = parseInt(grid.dataset.prefCapo || '0', 10);
           if (Number.isNaN(localCapo) || localCapo < 0 || localCapo > 9) localCapo = 0;
 
           function updateSongMetaBadges() {
@@ -585,47 +612,184 @@ live.get("/services/:id/live", (c) => {
             metaEl.innerHTML = html;
           }
 
-          function applyHideChords(enabled) {
+          function applyHideChords(enabled, persist = true) {
             hideChords = enabled;
             sheetEl.classList.toggle('hide-chords', enabled);
             if (hideChordsBtn) {
               hideChordsBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
               hideChordsBtn.classList.toggle('is-active', enabled);
             }
-            try { localStorage.setItem(HIDE_CHORDS_KEY, enabled ? '1' : '0'); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_hide_chords: enabled ? 1 : 0 });
             updateSongMetaBadges();
           }
 
-          function applyNashville(enabled, shouldRender) {
+          function applyNashville(enabled, shouldRender, persist = true) {
             useNashville = enabled;
             if (nashvilleBtn) {
               nashvilleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
               nashvilleBtn.classList.toggle('is-active', enabled);
             }
-            try { localStorage.setItem(NASHVILLE_KEY, enabled ? '1' : '0'); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_nashville: enabled ? 1 : 0 });
             updateSongMetaBadges();
             if (shouldRender && activeChordPro) renderActiveSong();
           }
 
-          function applyLocalCapo(capoVal, shouldRender) {
+          function applyLocalCapo(capoVal, shouldRender, persist = true) {
             localCapo = Math.max(0, Math.min(9, parseInt(String(capoVal), 10) || 0));
             if (capoSelect) {
               capoSelect.value = String(localCapo);
               capoSelect.classList.toggle('is-active', localCapo > 0);
             }
-            try { localStorage.setItem(CAPO_KEY, String(localCapo)); } catch (_) {}
+            if (persist) window.saveUserPreferences?.({ live_capo: localCapo });
             updateSongMetaBadges();
             if (shouldRender && activeChordPro) renderActiveSong();
           }
 
           let lastOriginalKey = '';
-          applyHideChords(hideChords);
-          applyNashville(useNashville, false);
-          applyLocalCapo(localCapo, false);
+          applyHideChords(hideChords, false);
+          applyNashville(useNashville, false, false);
+          applyLocalCapo(localCapo, false, false);
 
-          hideChordsBtn?.addEventListener('click', () => applyHideChords(!hideChords));
-          nashvilleBtn?.addEventListener('click', () => applyNashville(!useNashville, true));
-          capoSelect?.addEventListener('change', (e) => applyLocalCapo(e.target.value, true));
+          hideChordsBtn?.addEventListener('click', () => applyHideChords(!hideChords, true));
+          nashvilleBtn?.addEventListener('click', () => applyNashville(!useNashville, true, true));
+          capoSelect?.addEventListener('change', (e) => applyLocalCapo(e.target.value, true, true));
+
+          // --- Instrument Chord Diagrams Panel ---
+          const diagramsToggleBtn = document.getElementById('live-diagrams-toggle');
+          const diagramsPanel = document.getElementById('live-diagrams-panel');
+          const diagramsContent = document.getElementById('live-diagrams-content');
+          const diagramInstButtons = document.querySelectorAll('.diagram-inst-btn');
+
+          let diagramsOpen = false;
+          let activeDiagramInst = grid.dataset.defaultInstrument || 'guitar';
+          let drumPulseTimer = null;
+          let drumPulseRunning = false;
+
+          function stopDrumPulse() {
+            clearInterval(drumPulseTimer);
+            drumPulseTimer = null;
+            drumPulseRunning = false;
+            const btn = document.getElementById('drum-pulse-toggle');
+            if (btn) {
+              btn.textContent = '▶ Pulso';
+              btn.setAttribute('aria-pressed', 'false');
+              btn.classList.remove('btn-primary');
+              btn.classList.add('btn-outline');
+            }
+            document.querySelectorAll('.drum-pulse-dot').forEach((d) => d.classList.remove('is-flashing'));
+          }
+
+          function selectDrumSectionCard(sectionIndex) {
+            const card = document.querySelector(\`.drum-section-card[data-drum-section-index="\${sectionIndex}"]\`);
+            if (!card) return;
+            document.querySelectorAll('.drum-section-card').forEach((c) => c.classList.remove('is-selected'));
+            card.classList.add('is-selected');
+            const grooveId = card.dataset.drumGrooveId;
+            if (grooveId) {
+              document.querySelectorAll('.drum-groove-panel').forEach((p) => {
+                p.classList.toggle('is-active', p.dataset.groovePanel === grooveId);
+              });
+            }
+          }
+
+          function initDrumsInteractions() {
+            stopDrumPulse();
+            const roadmap = document.querySelector('#live-diagrams-content .drums-roadmap');
+            if (!roadmap) return;
+
+            roadmap.querySelectorAll('.drum-section-card').forEach((card) => {
+              card.addEventListener('click', () => {
+                selectDrumSectionCard(card.dataset.drumSectionIndex);
+              });
+            });
+
+            if (currentSectionIndex !== null) {
+              selectDrumSectionCard(currentSectionIndex);
+            }
+
+            const pulseBtn = document.getElementById('drum-pulse-toggle');
+            const bpm = parseInt(roadmap.dataset.drumBpm || '0', 10);
+            const beats = parseInt(roadmap.dataset.drumBeats || '4', 10) || 4;
+            const dots = Array.from(roadmap.querySelectorAll('.drum-pulse-dot'));
+
+            if (pulseBtn && bpm > 0 && dots.length > 0) {
+              pulseBtn.addEventListener('click', () => {
+                if (drumPulseRunning) {
+                  stopDrumPulse();
+                  return;
+                }
+                drumPulseRunning = true;
+                pulseBtn.textContent = '⏹ Pulso';
+                pulseBtn.setAttribute('aria-pressed', 'true');
+                pulseBtn.classList.remove('btn-outline');
+                pulseBtn.classList.add('btn-primary');
+
+                let beatIdx = 0;
+                const tick = () => {
+                  dots.forEach((d, i) => d.classList.toggle('is-flashing', i === beatIdx));
+                  beatIdx = (beatIdx + 1) % beats;
+                };
+                tick();
+                drumPulseTimer = setInterval(tick, Math.round(60000 / bpm));
+              });
+            }
+          }
+
+          function setDiagramInstrument(inst, shouldFetch) {
+            stopDrumPulse();
+            activeDiagramInst = inst;
+            diagramInstButtons.forEach((b) => {
+              const active = b.dataset.diagramInst === inst;
+              b.classList.toggle('is-active', active);
+              b.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            if (shouldFetch && diagramsOpen && activeChordPro) {
+              renderActiveDiagrams();
+            }
+          }
+          setDiagramInstrument(activeDiagramInst, false);
+
+          function renderActiveDiagrams() {
+            if (!diagramsOpen || !activeChordPro || !diagramsContent) return;
+            const diagramTranspose =
+              activeDiagramInst === 'guitar'
+                ? activeTransposeOffset - localCapo
+                : activeTransposeOffset;
+
+            fetch('/songs/diagrams', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body:
+                'chordproContent=' + encodeURIComponent(activeChordPro) +
+                '&transpose=' + diagramTranspose +
+                '&instrument=' + encodeURIComponent(activeDiagramInst)
+            })
+            .then(res => res.text())
+            .then(html => {
+              diagramsContent.innerHTML = html;
+              if (activeDiagramInst === 'drums') {
+                initDrumsInteractions();
+              }
+            });
+          }
+
+          diagramsToggleBtn?.addEventListener('click', () => {
+            diagramsOpen = !diagramsOpen;
+            if (diagramsPanel) diagramsPanel.hidden = !diagramsOpen;
+            diagramsToggleBtn.setAttribute('aria-pressed', diagramsOpen ? 'true' : 'false');
+            diagramsToggleBtn.classList.toggle('is-active', diagramsOpen);
+            if (!diagramsOpen) {
+              stopDrumPulse();
+            } else if (activeChordPro) {
+              renderActiveDiagrams();
+            }
+          });
+
+          diagramInstButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              setDiagramInstrument(btn.dataset.diagramInst, true);
+            });
+          });
 
           // --- Screen Wake Lock API (keeps tablet/phone awake on music stand) ---
           const wakeLockPill = document.getElementById('live-wakelock-pill');
@@ -793,6 +957,10 @@ live.get("/services/:id/live", (c) => {
                   }
                 }
               }
+
+              if (diagramsOpen) {
+                renderActiveDiagrams();
+              }
             });
           }
 
@@ -805,6 +973,9 @@ live.get("/services/:id/live", (c) => {
             if (targetSec) {
               targetSec.classList.add('focused');
               targetSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            if (activeDiagramInst === 'drums' && diagramsOpen) {
+              selectDrumSectionCard(sectionIndex);
             }
           }
 

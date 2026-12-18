@@ -1,5 +1,30 @@
-// Resonance Client application helper, Mobile Navigation, Themes & Searchable Pickers
+// Resonance Client application helper, Mobile Navigation, User Preferences & Searchable Pickers
+(function () {
+  // Shared debounced helper to persist user-level preferences to SQLite via /api/preferences
+  let pendingPatch = {};
+  let saveTimer = null;
+
+  window.saveUserPreferences = function saveUserPreferences(patch) {
+    if (!patch || typeof patch !== "object") return;
+    if (document.body?.dataset?.authenticated !== "1") return;
+    Object.assign(pendingPatch, patch);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const payload = pendingPatch;
+      pendingPatch = {};
+      fetch("/api/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(() => {});
+    }, 200);
+  };
+})();
+
 document.addEventListener("DOMContentLoaded", () => {
+  const isAuthenticated = document.body?.dataset?.authenticated === "1";
+
   // 0. Theme switcher (Oscuro -> OLED -> Claro)
   const THEMES = ["dark", "oled", "light"];
   const THEME_LABELS = {
@@ -13,7 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
     light: "#f8fafc"
   };
 
-  function applyTheme(theme) {
+  function applyTheme(theme, persist) {
     const valid = THEMES.includes(theme) ? theme : "dark";
     document.documentElement.dataset.theme = valid;
     document.documentElement.style.colorScheme = valid === "light" ? "light" : "dark";
@@ -25,24 +50,30 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-theme-label]").forEach((el) => {
       el.textContent = THEME_LABELS[valid];
     });
+    if (persist) {
+      window.saveUserPreferences?.({ theme: valid });
+    }
   }
 
+  // Authenticated users load theme from server SSR data-theme; guests fall back to localStorage
   let initialTheme = document.documentElement.dataset.theme || "dark";
-  try {
-    const stored = localStorage.getItem("resonance.theme");
-    if (THEMES.includes(stored)) initialTheme = stored;
-  } catch (_) {}
-  applyTheme(initialTheme);
+  if (!isAuthenticated) {
+    try {
+      const stored = localStorage.getItem("resonance.theme");
+      if (THEMES.includes(stored)) initialTheme = stored;
+    } catch (_) {}
+  }
+  applyTheme(initialTheme, false);
 
   document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const current = document.documentElement.dataset.theme || "dark";
       const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
-      applyTheme(next);
+      applyTheme(next, true);
     });
   });
 
-  // 0b. Desktop Left Sidebar collapse / expand (persisted in localStorage)
+  // 0b. Desktop Left Sidebar collapse / expand (persisted at user level)
   const SIDEBAR_KEY = "resonance.sidebarCollapsed";
   const collapseBtn = document.getElementById("sidebar-collapse-btn");
   const expandBtn = document.getElementById("sidebar-expand-btn");
@@ -52,6 +83,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
     } catch (_) {}
+    window.saveUserPreferences?.({ sidebar_collapsed: collapsed ? 1 : 0 });
   }
 
   collapseBtn?.addEventListener("click", () => setSidebarCollapsed(true));

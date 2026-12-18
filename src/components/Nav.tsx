@@ -40,6 +40,12 @@ const NavLinks: FC<{ isAdmin: boolean }> = ({ isAdmin }) => (
         </a>
       </li>
     )}
+    <li>
+      <a href="/profile" class="nav-link">
+        <span class="nav-icon" aria-hidden="true">⚙️</span>
+        <span class="nav-text">Mi Perfil</span>
+      </a>
+    </li>
   </ul>
 );
 

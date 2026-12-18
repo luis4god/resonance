@@ -3,6 +3,7 @@ import { Layout } from "../components/Layout.tsx";
 import { requireAuth } from "../middleware/auth.ts";
 import { getAllSongs, getSongById, createSong, updateSong, searchSongs } from "../models/song.ts";
 import { renderMusicianHTML, getNoteIndex, getTransposedNote } from "../services/chordpro.ts";
+import { renderInstrumentDiagramsHTML, type DiagramInstrument } from "../services/chord-diagrams.ts";
 import type { User } from "../models/user.ts";
 
 const songs = new Hono();
@@ -208,6 +209,20 @@ songs.post("/preview", async (c) => {
   const nashville = body.nashville === "1" || body.nashville === "true";
   if (!content) return c.html("<div></div>");
   const html = renderMusicianHTML(content, transpose, { nashville });
+  return c.html(html);
+});
+
+// Instrument Chord Diagrams endpoint for Live Mode
+songs.post("/diagrams", async (c) => {
+  const body = await c.req.parseBody();
+  const content = (body.chordproContent as string) || "";
+  const transpose = Number(body.transpose || 0);
+  const rawInst = (body.instrument as string) || "guitar";
+  const instrument: DiagramInstrument =
+    rawInst === "bass" || rawInst === "keyboard" || rawInst === "drums" ? rawInst : "guitar";
+
+  if (!content.trim()) return c.html("");
+  const html = renderInstrumentDiagramsHTML(content, transpose, instrument);
   return c.html(html);
 });
 

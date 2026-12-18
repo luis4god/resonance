@@ -1,5 +1,6 @@
 import type { FC } from "hono/jsx";
 import type { User } from "../models/user.ts";
+import { getUserPreferences } from "../models/user-preference.ts";
 import { Nav, MobileDrawer, MobileBottomNav } from "./Nav.tsx";
 import { translateSystemRole } from "../utils/i18n-es.ts";
 
@@ -9,13 +10,28 @@ interface LayoutProps {
   children: any;
 }
 
+const THEME_COLORS: Record<string, string> = {
+  dark: "#090d16",
+  oled: "#000000",
+  light: "#f8fafc"
+};
+
 export const Layout: FC<LayoutProps> = ({ title = "Resonance", user, children }) => {
+  const prefs = user ? getUserPreferences(user.id) : null;
+  const initialTheme = prefs?.theme || "dark";
+  const initialThemeColor = THEME_COLORS[initialTheme] || "#090d16";
+  const initialSidebarCollapsed = prefs?.sidebar_collapsed === 1;
+
   return (
-    <html lang="es">
+    <html
+      lang="es"
+      data-theme={initialTheme}
+      class={initialSidebarCollapsed ? "sidebar-collapsed" : undefined}
+    >
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-        <meta name="theme-color" content="#090d16" id="meta-theme-color" />
+        <meta name="theme-color" content={initialThemeColor} id="meta-theme-color" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Resonance" />
@@ -24,10 +40,12 @@ export const Layout: FC<LayoutProps> = ({ title = "Resonance", user, children })
         <link rel="apple-touch-icon" href="/static/icons/icon.svg" />
         <title>{title}</title>
 
-        {/* Anti-flash persisted theme & sidebar state initialization */}
-        <script dangerouslySetInnerHTML={{
-          __html: `(function(){try{var t=localStorage.getItem('resonance.theme');if(t==='oled'||t==='light'||t==='dark'){document.documentElement.dataset.theme=t;var m=document.getElementById('meta-theme-color');if(m)m.content=t==='oled'?'#000000':t==='light'?'#f8fafc':'#090d16';}if(localStorage.getItem('resonance.sidebarCollapsed')==='1'){document.documentElement.classList.add('sidebar-collapsed');}}catch(e){}})();`
-        }} />
+        {/* Anti-flash localStorage fallback only when unauthenticated */}
+        {!user && (
+          <script dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('resonance.theme');if(t==='oled'||t==='light'||t==='dark'){document.documentElement.dataset.theme=t;var m=document.getElementById('meta-theme-color');if(m)m.content=t==='oled'?'#000000':t==='light'?'#f8fafc':'#090d16';}}catch(e){}})();`
+          }} />
+        )}
 
         {/* Google Fonts */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -42,7 +60,7 @@ export const Layout: FC<LayoutProps> = ({ title = "Resonance", user, children })
         <link rel="stylesheet" href="/static/css/style.css" />
         <script src="/static/js/app.js" defer></script>
       </head>
-      <body>
+      <body data-authenticated={user ? "1" : "0"}>
         {user && <MobileDrawer user={user} />}
         <div class="app-container">
           {user && <Nav user={user} />}
@@ -90,11 +108,13 @@ export const Layout: FC<LayoutProps> = ({ title = "Resonance", user, children })
                     <span data-theme-label>🌙 Oscuro</span>
                   </button>
                   <div class="user-profile">
-                    <div class="avatar">{user.display_name.charAt(0)}</div>
-                    <div class="user-details">
-                      <span class="user-name">{user.display_name}</span>
-                      <span class="user-role-badge">{translateSystemRole(user.system_role)}</span>
-                    </div>
+                    <a href="/profile" class="flex items-center gap-2 text-primary" title="Mi Perfil y Preferencias">
+                      <div class="avatar">{user.display_name.charAt(0)}</div>
+                      <div class="user-details">
+                        <span class="user-name">{user.display_name}</span>
+                        <span class="user-role-badge">{translateSystemRole(user.system_role)}</span>
+                      </div>
+                    </a>
                     <form action="/auth/logout" method="post" class="logout-form">
                       <button type="submit" class="btn btn-outline btn-sm">Salir</button>
                     </form>

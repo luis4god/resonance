@@ -1873,6 +1873,320 @@
     margin-block-end: 0;
   }
 
+  /* Collapsible Instrument Chord Diagrams Strip */
+  .live-diagrams-panel {
+    border-block-end: 1px solid var(--border-color);
+    background: rgba(15, 21, 36, 0.55);
+    padding: 0.75rem 1rem;
+    flex-shrink: 0;
+  }
+
+  .live-diagrams-panel[hidden] {
+    display: none;
+  }
+
+  :root[data-theme="light"] .live-diagrams-panel {
+    background: #f8fafc;
+  }
+
+  :root[data-theme="oled"] .live-diagrams-panel {
+    background: #040404;
+  }
+
+  .live-diagrams-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-block-end: 0.65rem;
+  }
+
+  .diagram-inst-btn {
+    min-block-size: 34px;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+
+  .diagram-inst-btn.is-active {
+    background: var(--accent-gradient);
+    border-color: transparent;
+    color: #090d16;
+  }
+
+  .diagram-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    margin-block-end: 0.5rem;
+  }
+
+  .legend-dot {
+    display: inline-block;
+    inline-size: 10px;
+    block-size: 10px;
+    border-radius: 50%;
+  }
+
+  .legend-lh {
+    background: #38bdf8;
+  }
+
+  .legend-rh {
+    background: #f59e0b;
+  }
+
+  .chord-diagrams-strip {
+    display: flex;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding-block-end: 0.3rem;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+
+  .chord-diagram-card {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  .chord-diagram-title {
+    font-family: 'Fira Code', monospace;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--accent-primary);
+  }
+
+  .chord-svg-guitar,
+  .chord-svg-bass {
+    inline-size: 92px;
+    block-size: auto;
+    display: block;
+  }
+
+  .chord-svg-piano {
+    inline-size: 146px;
+    block-size: auto;
+    display: block;
+  }
+
+  .drums-roadmap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .drums-roadmap-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .drums-roadmap-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .drum-pulse-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .drum-pulse-btn {
+    min-block-size: 32px;
+    padding: 0.2rem 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .drum-pulse-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .drum-pulse-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 24px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-family: 'Fira Code', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    transition: transform 0.08s ease, background 0.08s ease, color 0.08s ease;
+  }
+
+  .drum-pulse-dot.is-flashing {
+    background: #38bdf8;
+    border-color: #38bdf8;
+    color: #090d16;
+    transform: scale(1.16);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+  }
+
+  .drum-pulse-dot.is-accent.is-flashing {
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #090d16;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.75);
+  }
+
+  .drums-layout-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+  }
+
+  @media (min-width: 768px) {
+    .drums-layout-grid {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+  }
+
+  .drum-groove-panel {
+    display: none;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  .drum-groove-panel.is-active {
+    display: block;
+  }
+
+  .drum-groove-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-block-end: 0.35rem;
+    font-size: 0.82rem;
+  }
+
+  .drum-grid-svg {
+    inline-size: min(275px, 100%);
+    block-size: auto;
+    display: block;
+  }
+
+  .drums-roadmap-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-content: start;
+  }
+
+  .drum-section-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+
+  .drum-section-card:hover {
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+
+  .drum-section-card.is-selected {
+    border-color: var(--accent-primary);
+    background: rgba(245, 158, 11, 0.14);
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.16);
+  }
+
+  .drum-card-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .drum-card-bottom {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .drum-card-groove {
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+  }
+
+  .drum-dyn-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    block-size: 12px;
+  }
+
+  .dyn-bar {
+    inline-size: 3px;
+    border-radius: 1px;
+    background: rgba(148, 163, 184, 0.25);
+  }
+
+  .dyn-lvl-1 { block-size: 4px; }
+  .dyn-lvl-2 { block-size: 6px; }
+  .dyn-lvl-3 { block-size: 9px; }
+  .dyn-lvl-4 { block-size: 12px; }
+
+  .dyn-lvl-1.is-lit { background: #38bdf8; }
+  .dyn-lvl-2.is-lit { background: #10b981; }
+  .dyn-lvl-3.is-lit { background: #f59e0b; }
+  .dyn-lvl-4.is-lit { background: #f43f5e; }
+
+  .drum-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 18px;
+    block-size: 18px;
+    border-radius: 50%;
+    background: rgba(245, 158, 11, 0.2);
+    color: var(--accent-primary);
+    font-size: 0.7rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
   .live-sheet-body {
     flex-grow: 1;
     overflow-y: auto;

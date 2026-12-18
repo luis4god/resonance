@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { Layout } from "../components/Layout.tsx";
 import { requireAuth, requireAdmin } from "../middleware/auth.ts";
 import { getAllUsers, createUser, assignRoleToUser, getUserRoles, deleteUser } from "../models/user.ts";
+import { getAllUserInstrumentsMap } from "../models/user-preference.ts";
 import type { User } from "../models/user.ts";
 import { translateMusicalRole, translateSystemRole } from "../utils/i18n-es.ts";
 
@@ -26,10 +27,15 @@ const AVAILABLE_ROLES = [
 // Helper to render user rows for HTMX updates
 function renderUserRows() {
   const userList = getAllUsers();
+  const instrumentsMap = getAllUserInstrumentsMap();
   return (
     <>
       {userList.map((u) => {
         const globalRoles = getUserRoles(u.id);
+        const inst = instrumentsMap.get(u.id);
+        const otherRoles = globalRoles.filter(
+          (r) => r !== inst?.primary && r !== inst?.secondary
+        );
         return (
           <tr id={`user-row-${u.id}`}>
             <th scope="row">
@@ -44,10 +50,22 @@ function renderUserRows() {
             </td>
             <td>
               <div class="flex flex-wrap gap-1">
-                {globalRoles.map((role) => (
+                {inst?.primary && (
+                  <span class="badge badge-primary badge-sm" title="Instrumento Principal">
+                    ★ {translateMusicalRole(inst.primary)}
+                  </span>
+                )}
+                {inst?.secondary && (
+                  <span class="badge badge-info badge-sm" title="Instrumento Secundario">
+                    2° {translateMusicalRole(inst.secondary)}
+                  </span>
+                )}
+                {otherRoles.map((role) => (
                   <span class="badge badge-outline badge-sm">{translateMusicalRole(role)}</span>
                 ))}
-                {globalRoles.length === 0 && <span class="text-secondary text-xs">Ninguno</span>}
+                {!inst?.primary && !inst?.secondary && otherRoles.length === 0 && (
+                  <span class="text-secondary text-xs">Ninguno</span>
+                )}
               </div>
             </td>
             <td>

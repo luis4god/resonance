@@ -8,9 +8,8 @@ export async function migrate() {
     const schemaPath = join(import.meta.dir, "schema.sql");
     const sql = readFileSync(schemaPath, "utf-8");
 
-    // sqlite in bun can run multiple statements separated by semicolons using db.run()
-    // However, to ensure clean execution and logging, we run the script.
-    db.run(sql);
+    // Execute full multi-statement schema script
+    db.exec(sql);
 
     // Ensure incremental columns exist on pre-existing databases
     const serviceColumns = db.query("PRAGMA table_info(services)").all() as { name: string }[];
@@ -43,6 +42,16 @@ export async function migrate() {
     if (!suggestionColumns.some((col) => col.name === "suggested_key")) {
       db.run("ALTER TABLE setlist_suggestions ADD COLUMN suggested_key TEXT");
       console.log("Added suggested_key column to setlist_suggestions table.");
+    }
+
+    const prefColumns = db.query("PRAGMA table_info(user_preferences)").all() as { name: string }[];
+    if (!prefColumns.some((col) => col.name === "primary_role_id")) {
+      db.run("ALTER TABLE user_preferences ADD COLUMN primary_role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL");
+      console.log("Added primary_role_id column to user_preferences table.");
+    }
+    if (!prefColumns.some((col) => col.name === "secondary_role_id")) {
+      db.run("ALTER TABLE user_preferences ADD COLUMN secondary_role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL");
+      console.log("Added secondary_role_id column to user_preferences table.");
     }
 
     console.log("Migrations applied successfully!");

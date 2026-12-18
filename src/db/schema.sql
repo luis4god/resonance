@@ -192,3 +192,19 @@ CREATE TABLE IF NOT EXISTS live_sessions (
   started_at TEXT DEFAULT (datetime('now')),
   ended_at TEXT
 );
+
+-- Per-user view, theme, instrument, and live stage preferences (persists across devices)
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  primary_role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL,
+  secondary_role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL,
+  theme TEXT NOT NULL DEFAULT 'dark' CHECK(theme IN ('dark', 'oled', 'light')),
+  sidebar_collapsed INTEGER NOT NULL DEFAULT 0 CHECK(sidebar_collapsed IN (0, 1)),
+  live_font_scale REAL NOT NULL DEFAULT 1.0,
+  live_chord_scale REAL NOT NULL DEFAULT 1.0,
+  live_two_cols INTEGER NOT NULL DEFAULT 0 CHECK(live_two_cols IN (0, 1)),
+  live_hide_chords INTEGER NOT NULL DEFAULT 0 CHECK(live_hide_chords IN (0, 1)),
+  live_nashville INTEGER NOT NULL DEFAULT 0 CHECK(live_nashville IN (0, 1)),
+  live_capo INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
