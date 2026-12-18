@@ -5,7 +5,8 @@ import { getAllServices, getServiceWithDetailsById, overrideBand, overrideSoundT
 import { getAllBands, getVoiceLeaderOfBand } from "../models/band.ts";
 import { getAllSoundTeams } from "../models/sound-team.ts";
 import { getAllSongs } from "../models/song.ts";
-import { getOrCreateSetlist, getSetlistItems, addItemToSetlist, removeItemFromSetlist, reorderSetlistItems, finalizeSetlist, addSuggestion, getSuggestions, updateSuggestionStatus, resolveEffectiveKey, updateSetlistItemTone } from "../models/setlist.ts";
+import { getOrCreateSetlist, getSetlistItems, addItemToSetlist, removeItemFromSetlist, reorderSetlistItems, finalizeSetlist, addSuggestion, getSuggestions, updateSuggestionStatus, resolveEffectiveKey, updateSetlistItemTone, updateSetlistItemFlow } from "../models/setlist.ts";
+import { parseChordPro } from "../services/chordpro.ts";
 import { ALL_MUSICAL_KEYS, getBandSongKeysMap } from "../models/band-song-key.ts";
 import { scheduleServiceWithRotation, reassignSoundTeamAndRescheduleFollowing } from "../services/rotation.ts";
 import {
@@ -77,6 +78,11 @@ function renderSetlistItemsTable(
             <tbody>
               {items.map((item, index) => {
                 const { effectiveKey, source } = resolveEffectiveKey(item);
+                const parsedItem = parseChordPro(item.chordpro_content || "");
+                const defaultFlowStr = parsedItem.flow.join(", ");
+                const availableSections = Array.from(
+                  new Set(parsedItem.sections.map((s) => s.label).filter((l): l is string => Boolean(l)))
+                );
                 return (
                 <tr>
                   <th scope="row">{index + 1}</th>
@@ -152,7 +158,51 @@ function renderSetlistItemsTable(
                       </details>
                     )}
                   </td>
-                  <td><span class="text-sm text-secondary">{item.notes || ""}</span></td>
+                  <td>
+                    <div class="flex flex-column gap-1">
+                      {item.notes && <span class="text-sm text-secondary">{item.notes}</span>}
+                      {item.arrangement_flow ? (
+                        <span class="badge badge-info badge-sm w-fit" title="Secuencia personalizada para este servicio">
+                          Secuencia 1x: {item.arrangement_flow}
+                        </span>
+                      ) : defaultFlowStr ? (
+                        <span class="text-xs text-secondary">Secuencia: {defaultFlowStr}</span>
+                      ) : null}
+                      {isEditable && isVoiceLeader && (
+                        <details class="inline-swap-details">
+                          <summary class="inline-swap-trigger">Secuencia</summary>
+                          <form
+                            action={`/services/${serviceId}/setlist/items/${item.id}/flow`}
+                            method="post"
+                            class="inline-swap-form"
+                          >
+                            {availableSections.length > 0 && (
+                              <span class="text-xs text-secondary">
+                                Secciones: {availableSections.join(", ")}
+                              </span>
+                            )}
+                            <input
+                              type="text"
+                              name="flow"
+                              value={item.arrangement_flow || defaultFlowStr}
+                              class="form-control inline-swap-select"
+                              placeholder="ej. Intro, Verso 1, Coro, Puente, Coro"
+                            />
+                            <div class="flex flex-wrap gap-1">
+                              <button type="submit" class="btn btn-primary btn-sm">
+                                Guardar Secuencia
+                              </button>
+                              {item.arrangement_flow && (
+                                <button type="submit" name="reset" value="1" class="btn btn-outline btn-sm">
+                                  Restablecer
+                                </button>
+                              )}
+                            </div>
+                          </form>
+                        </details>
+                      )}
+                    </div>
+                  </td>
                   {isVoiceLeader && isEditable && (
                     <td>
                       <div class="btn-group">
@@ -1730,6 +1780,36 @@ services.post("/:id/setlist/items/:itemId/tone", async (c) => {
   } catch (error: any) {
     return c.text(`Error al actualizar el tono: ${error.message}`, 400);
   }
+});
+
+services.post("/:id/setlist/items/:itemId/flow", async (c) => {
+  const id = Number(c.req.param("id"));
+  const itemId = Number(c.req.param("itemId"));
+  const user = c.get("user") as User;
+  const service = getServiceWithDetailsById(id);
+  if (!service) return c.text("Servicio no encontrado", 404);
+
+  let isVoiceLeader = user.system_role === "admin";
+  if (!isVoiceLeader && service.band_id) {
+    const vl = getVoiceLeaderOfBand(service.band_id);
+    if (vl && vl.id === user.id) isVoiceLeader = true;
+  }
+  if (!isVoiceLeader) return c.text("Solo el Voz Líder o Administrador puede editar la secuencia.", 403);
+
+  if (service.status === "completed" || service.status === "cancelled") {
+    return c.text("El servicio está cerrado.", 400);
+  }
+  const setlist = getOrCreateSetlist(id, user.id);
+  if (setlist.finalized) {
+    return c.text("El repertorio está finalizado.", 400);
+  }
+
+  const body = await c.req.parseBody();
+  const isReset = body.reset === "1";
+  const flow = isReset ? null : ((body.flow as string) || "").trim() || null;
+
+  updateSetlistItemFlow(itemId, flow);
+  return c.redirect(`/services/${id}/setlist`);
 });
 
 services.delete("/:id/setlist/items/:itemId", async (c) => {

@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS setlist_items (
   position INTEGER NOT NULL,
   notes TEXT,
   song_key_override TEXT,
+  arrangement_flow TEXT,
   UNIQUE(setlist_id, position)
 );
 

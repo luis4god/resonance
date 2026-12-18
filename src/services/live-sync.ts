@@ -161,7 +161,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                 JOIN songs s ON sli.song_id = s.id
                 LEFT JOIN band_song_keys bsk ON bsk.band_id = srv.band_id AND bsk.song_id = sli.song_id
                 WHERE sli.id = ?
-              `).get(currentRoom.currentItemId) as { id: number; title: string; chordpro_content: string; position: number; song_key_override: string | null; band_voice_key: string | null; song_key: string | null } | null;
+              `).get(currentRoom.currentItemId) as { id: number; song_id: number; title: string; chordpro_content: string; position: number; song_key_override: string | null; arrangement_flow: string | null; band_voice_key: string | null; song_key: string | null } | null;
 
               if (item) {
                 const effectiveKey = item.song_key_override || item.band_voice_key || item.song_key;
@@ -176,6 +176,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                   key: effectiveKey,
                   originalKey: item.song_key,
                   transpose: transposeOffset,
+                  flow: item.arrangement_flow || null,
                   currentSectionIndex: currentRoom.currentSectionIndex
                 }));
               }
@@ -216,7 +217,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
               JOIN songs s ON sli.song_id = s.id
               LEFT JOIN band_song_keys bsk ON bsk.band_id = srv.band_id AND bsk.song_id = sli.song_id
               WHERE sli.id = ?
-            `).get(setlistItemId) as { id: number; title: string; chordpro_content: string; position: number; song_key_override: string | null; band_voice_key: string | null; song_key: string | null } | null;
+            `).get(setlistItemId) as { id: number; song_id: number; title: string; chordpro_content: string; position: number; song_key_override: string | null; arrangement_flow: string | null; band_voice_key: string | null; song_key: string | null } | null;
 
             if (item) {
               const effectiveKey = item.song_key_override || item.band_voice_key || item.song_key;
@@ -230,7 +231,8 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                 position: item.position,
                 key: effectiveKey,
                 originalKey: item.song_key,
-                transpose: transposeOffset
+                transpose: transposeOffset,
+                flow: item.arrangement_flow || null
               });
             }
             break;
@@ -254,7 +256,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                 FROM setlist_items sli
                 JOIN songs s ON sli.song_id = s.id
                 WHERE sli.id = ?
-              `).get(currentRoom.currentItemId) as { id: number; song_key: string | null; title: string; chordpro_content: string; position: number } | null;
+              `).get(currentRoom.currentItemId) as { id: number; song_id: number; song_key: string | null; arrangement_flow: string | null; title: string; chordpro_content: string; position: number } | null;
 
               if (item && item.song_key) {
                 // Calculate target key override text
@@ -287,7 +289,8 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                   position: item.position,
                   key: targetKeyStr || item.song_key,
                   originalKey: item.song_key,
-                  transpose: transpose
+                  transpose: transpose,
+                  flow: item.arrangement_flow || null
                 });
               }
             }

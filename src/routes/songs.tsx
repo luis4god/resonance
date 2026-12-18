@@ -160,6 +160,7 @@ Y observa cómo se [D]ve
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-vocals: }">+ 🎤 Voces</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drum_groove: coro 4/4 CR:X....... HH:o.x.o.x. SN:..o...o. KK:o..oo...}">+ Groove Batería</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drums: coro | f | }">+ Usar Groove</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{flow: Intro, Verso 1, Coro, Verso 2, Coro, Puente, Coro}">+ Secuencia (flow)</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="[*STOP]">+ [*STOP]</button>
                 </div>
                 <textarea
@@ -229,8 +230,9 @@ songs.post("/preview", async (c) => {
   const nashville = body.nashville === "1" || body.nashville === "true";
   const instrument = (body.instrument as string) || undefined;
   const showAllCues = body.showAllCues === "1" || body.showAllCues === "true" || !instrument;
+  const flow = (body.flow as string) || null;
   if (!content) return c.html("<div></div>");
-  const html = renderMusicianHTML(content, transpose, { nashville, instrument, showAllCues });
+  const html = renderMusicianHTML(content, transpose, { nashville, instrument, showAllCues, flow });
   return c.html(html);
 });
 
@@ -240,11 +242,12 @@ songs.post("/diagrams", async (c) => {
   const content = (body.chordproContent as string) || "";
   const transpose = Number(body.transpose || 0);
   const rawInst = (body.instrument as string) || "guitar";
+  const flow = (body.flow as string) || null;
   const instrument: DiagramInstrument =
     rawInst === "bass" || rawInst === "keyboard" || rawInst === "drums" ? rawInst : "guitar";
 
   if (!content.trim()) return c.html("");
-  const html = renderInstrumentDiagramsHTML(content, transpose, instrument);
+  const html = renderInstrumentDiagramsHTML(content, transpose, instrument, { flow });
   return c.html(html);
 });
 
@@ -562,6 +565,7 @@ songs.get("/:id/edit", (c) => {
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{comment-vocals: }">+ 🎤 Voces</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drum_groove: coro 4/4 CR:X....... HH:o.x.o.x. SN:..o...o. KK:o..oo...}">+ Groove Batería</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{x_drums: coro | f | }">+ Usar Groove</button>
+                  <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="{flow: Intro, Verso 1, Coro, Verso 2, Coro, Puente, Coro}">+ Secuencia (flow)</button>
                   <button type="button" class="quick-insert-chip" data-insert-target="chordproContent" data-insert-snippet="[*STOP]">+ [*STOP]</button>
                 </div>
                 <textarea

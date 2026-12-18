@@ -29,6 +29,7 @@ export interface ParsedChordPro {
   key: string;
   tempo: string;
   time: string;
+  flow: string[];
   drumGrooves: Record<string, string>;
   sections: ChordProSection[];
 }
@@ -64,6 +65,7 @@ export function parseChordPro(content: string): ParsedChordPro {
     key: "",
     tempo: "",
     time: "",
+    flow: [],
     drumGrooves: {},
     sections: []
   };
@@ -116,6 +118,14 @@ export function parseChordPro(content: string): ParsedChordPro {
         case "time":
         case "compas":
           result.time = val;
+          break;
+        case "flow":
+        case "arrangement":
+        case "secuencia":
+          result.flow = val
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
           break;
         case "x_drum_groove": {
           // Format: {x_drum_groove: <name> [4/4|6/8] CR:... HH:... SN:... KK:...}
@@ -395,12 +405,96 @@ function groupSegmentsIntoWords(segments: ChordSegment[]): WordUnit[] {
   return units;
 }
 
+function normalizeSectionToken(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const FLOW_ALIASES: Record<string, string[]> = {
+  v1: ["verso 1", "estrofa 1", "verse 1", "verso"],
+  v2: ["verso 2", "estrofa 2", "verse 2"],
+  v3: ["verso 3", "estrofa 3", "verse 3"],
+  v4: ["verso 4", "estrofa 4", "verse 4"],
+  c: ["coro", "coro 1", "chorus", "chorus 1"],
+  c1: ["coro 1", "coro", "chorus 1", "chorus"],
+  c2: ["coro 2", "chorus 2"],
+  pc: ["pre-coro", "pre coro", "precoro", "pre-chorus"],
+  p: ["puente", "bridge"],
+  b: ["puente", "bridge"],
+  i: ["intro", "introduccion"],
+  o: ["outro", "final"]
+};
+
+/**
+ * Resolves the linear playing order of sections.
+ * When a flow is defined (per-service override or song's {flow: ...}), repeated sections
+ * are expanded linearly so musicians read top-to-bottom without jumping back.
+ */
+export function resolveOrderedSections(
+  parsed: ParsedChordPro,
+  flowOverride?: string | null
+): ChordProSection[] {
+  const tokens = flowOverride && flowOverride.trim()
+    ? flowOverride.split(",").map((s) => s.trim()).filter(Boolean)
+    : parsed.flow;
+
+  if (!tokens || tokens.length === 0) {
+    return parsed.sections;
+  }
+
+  // Build lookup of first defined section per normalized label
+  const byLabel = new Map<string, ChordProSection>();
+  for (const sec of parsed.sections) {
+    if (!sec.label) continue;
+    const key = normalizeSectionToken(sec.label);
+    if (!byLabel.has(key)) {
+      byLabel.set(key, sec);
+    }
+  }
+
+  const expanded: ChordProSection[] = [];
+  for (const rawToken of tokens) {
+    const norm = normalizeSectionToken(rawToken);
+    let matched = byLabel.get(norm);
+
+    if (!matched && FLOW_ALIASES[norm]) {
+      for (const candidate of FLOW_ALIASES[norm]) {
+        if (byLabel.has(candidate)) {
+          matched = byLabel.get(candidate);
+          break;
+        }
+      }
+    }
+
+    // Fallback: partial startsWith match (e.g. "Coro" matching "Coro 1")
+    if (!matched) {
+      for (const [k, sec] of byLabel.entries()) {
+        if (k.startsWith(norm) || norm.startsWith(k)) {
+          matched = sec;
+          break;
+        }
+      }
+    }
+
+    if (matched) {
+      expanded.push({ ...matched, label: matched.label || rawToken });
+    }
+  }
+
+  return expanded.length > 0 ? expanded : parsed.sections;
+}
+
 export function renderMusicianHTML(
   chordproContent: string,
   transpose: number = 0,
-  options?: { nashville?: boolean; instrument?: string; showAllCues?: boolean }
+  options?: { nashville?: boolean; instrument?: string; showAllCues?: boolean; flow?: string | null }
 ): string {
   const parsed = parseChordPro(chordproContent);
+  const orderedSections = resolveOrderedSections(parsed, options?.flow);
   const useNashville = Boolean(options?.nashville);
   const activeInstrument = options?.instrument ? normalizeCueInstrument(options.instrument) : undefined;
   const showAllCues = Boolean(options?.showAllCues);
@@ -438,8 +532,8 @@ export function renderMusicianHTML(
     html += `</div></div>`;
   }
 
-  // Render sections
-  parsed.sections.forEach((section, sIndex) => {
+  // Render sections in linear playing order
+  orderedSections.forEach((section, sIndex) => {
     const secClass = `section section-${section.type}`;
     html += `<div class="${secClass}" data-section-index="${sIndex}">`;
     if (section.label) {
@@ -512,12 +606,16 @@ export function renderMusicianHTML(
   return html;
 }
 
-export function renderProjectionHTML(chordproContent: string): string {
+export function renderProjectionHTML(
+  chordproContent: string,
+  options?: { flow?: string | null }
+): string {
   const parsed = parseChordPro(chordproContent);
+  const orderedSections = resolveOrderedSections(parsed, options?.flow);
   let html = `<div class="chordpro-projection-view">`;
 
-  // For projection, we split sections into separate screen slides
-  parsed.sections.forEach((section, sIndex) => {
+  // For projection, we split sections into separate screen slides in exact playing sequence
+  orderedSections.forEach((section, sIndex) => {
     // Only project sections with actual lyrics
     const hasLyrics = section.lines.some((l) => l.type === "lyric");
     if (!hasLyrics) return;

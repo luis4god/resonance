@@ -356,6 +356,22 @@ live.get("/services/:id/live", (c) => {
           {/* Level 3: Multi-Function Instrument Parts Filter Bar (auto-shown only when song has parts) */}
           <div class="live-parts-bar" id="live-parts-bar" hidden></div>
 
+          {/* Playing Song Linear Sequence Bar */}
+          <div class="live-flow-bar" id="live-flow-bar" hidden>
+            <div class="live-flow-status" id="live-flow-status"></div>
+            <div class="live-flow-steps" id="live-flow-steps"></div>
+            {isVoiceLeader && (
+              <div class="live-flow-nav">
+                <button type="button" id="live-prev-section" class="btn btn-outline btn-sm live-flow-nav-btn" title="Sección anterior (RePág)">
+                  ◀ Secc
+                </button>
+                <button type="button" id="live-next-section" class="btn btn-primary btn-sm live-flow-nav-btn" title="Siguiente sección (AvPág)">
+                  Secc ▶
+                </button>
+              </div>
+            )}
+          </div>
+
           <div class="card-body live-sheet-body" id="live-chord-sheet">
             <div class="text-secondary text-center py-12">
               {isVoiceLeader ? (
@@ -768,7 +784,8 @@ live.get("/services/:id/live", (c) => {
               body:
                 'chordproContent=' + encodeURIComponent(activeChordPro) +
                 '&transpose=' + diagramTranspose +
-                '&instrument=' + encodeURIComponent(activeDiagramInst)
+                '&instrument=' + encodeURIComponent(activeDiagramInst) +
+                (activeSongFlow ? '&flow=' + encodeURIComponent(activeSongFlow) : '')
             })
             .then(res => res.text())
             .then(html => {
@@ -874,6 +891,7 @@ live.get("/services/:id/live", (c) => {
 
           let currentRole = 'musician';
           let activeSongId = null;
+          let activeSongFlow = '';
           let activeSongParts = [];
           let activePartFilter = 'auto'; // 'auto' | 'all' | 'none' | role_name
           let activeSongKey = '';
@@ -1096,7 +1114,8 @@ live.get("/services/:id/live", (c) => {
                 '&transpose=' + effectiveTranspose +
                 (useNashville ? '&nashville=1' : '') +
                 '&instrument=' + encodeURIComponent(cueInstrument) +
-                (showAll ? '&showAllCues=1' : '')
+                (showAll ? '&showAllCues=1' : '') +
+                (activeSongFlow ? '&flow=' + encodeURIComponent(activeSongFlow) : '')
             })
             .then(res => res.text())
             .then(html => {
@@ -1133,8 +1152,107 @@ live.get("/services/:id/live", (c) => {
                 renderActiveDiagrams();
               }
               injectInstrumentPartsIntoSheet();
+              buildFlowBar();
             });
           }
+
+          // --- Playing Song Linear Sequence Bar ---
+          const flowBarEl = document.getElementById('live-flow-bar');
+          const flowStatusEl = document.getElementById('live-flow-status');
+          const flowStepsEl = document.getElementById('live-flow-steps');
+          const prevSecBtn = document.getElementById('live-prev-section');
+          const nextSecBtn = document.getElementById('live-next-section');
+          let playableSections = [];
+
+          function buildFlowBar() {
+            if (!flowBarEl || !flowStepsEl) return;
+            const secs = Array.from(sheetEl.querySelectorAll('.section'));
+            playableSections = secs
+              .map((el) => ({
+                index: parseInt(el.dataset.sectionIndex || '0', 10),
+                label: el.querySelector('.section-label')?.textContent?.trim() || '',
+                hasContent: el.querySelectorAll('.line-lyric-with-chords, .line-lyric-plain').length > 0
+              }))
+              .filter((s) => s.label || s.hasContent);
+
+            if (playableSections.length <= 1) {
+              flowBarEl.hidden = true;
+              return;
+            }
+
+            flowBarEl.hidden = false;
+            const isLeader = currentRole === 'leader' || currentRole === 'admin';
+            flowStepsEl.innerHTML = playableSections
+              .map((s, i) => {
+                const name = s.label || 'Sección ' + (i + 1);
+                return \`<button type="button" class="flow-step-pill" data-flow-sec="\${s.index}" \${isLeader ? '' : 'disabled'}>\${i + 1}. \${name}</button>\`;
+              })
+              .join('');
+
+            if (isLeader) {
+              flowStepsEl.querySelectorAll('[data-flow-sec]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                  sendWs({
+                    type: 'section_focus',
+                    sectionIndex: parseInt(btn.dataset.flowSec, 10)
+                  });
+                });
+              });
+            }
+
+            updateFlowBarHighlight(currentSectionIndex);
+          }
+
+          function updateFlowBarHighlight(sectionIndex) {
+            if (!flowBarEl || flowBarEl.hidden) return;
+            const pos = playableSections.findIndex((s) => s.index === sectionIndex);
+            flowStepsEl?.querySelectorAll('.flow-step-pill').forEach((btn, i) => {
+              btn.classList.toggle('is-active', i === pos);
+              if (i === pos) {
+                btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+              }
+            });
+
+            if (flowStatusEl) {
+              if (pos === -1) {
+                const firstLabel = playableSections[0]?.label || 'Sección 1';
+                flowStatusEl.innerHTML = \`<span class="text-secondary">Inicio:</span> <strong>\${firstLabel}</strong>\`;
+              } else {
+                const currLabel = playableSections[pos]?.label || 'Sección ' + (pos + 1);
+                const nextLabel = playableSections[pos + 1]?.label || 'Fin';
+                flowStatusEl.innerHTML = \`<span class="flow-now">▶ \${currLabel}</span> <span class="flow-next">· Sig: \${nextLabel}</span>\`;
+              }
+            }
+
+            if (prevSecBtn) prevSecBtn.disabled = pos <= 0;
+            if (nextSecBtn) nextSecBtn.disabled = pos >= playableSections.length - 1;
+          }
+
+          function stepSection(delta) {
+            if ((currentRole !== 'leader' && currentRole !== 'admin') || !playableSections.length) return;
+            const pos = playableSections.findIndex((s) => s.index === currentSectionIndex);
+            let targetPos = pos === -1 ? (delta > 0 ? 0 : playableSections.length - 1) : pos + delta;
+            targetPos = Math.max(0, Math.min(playableSections.length - 1, targetPos));
+            sendWs({
+              type: 'section_focus',
+              sectionIndex: playableSections[targetPos].index
+            });
+          }
+
+          prevSecBtn?.addEventListener('click', () => stepSection(-1));
+          nextSecBtn?.addEventListener('click', () => stepSection(1));
+
+          // Bluetooth foot-pedal / keyboard support for Voice Leader
+          document.addEventListener('keydown', (e) => {
+            if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+            if (e.key === 'PageDown') {
+              e.preventDefault();
+              stepSection(1);
+            } else if (e.key === 'PageUp') {
+              e.preventDefault();
+              stepSection(-1);
+            }
+          });
 
           function applySectionHighlight(sectionIndex) {
             document.querySelectorAll('#live-chord-sheet .section').forEach(sec => {
@@ -1149,6 +1267,7 @@ live.get("/services/:id/live", (c) => {
             if (activeDiagramInst === 'drums' && diagramsOpen) {
               selectDrumSectionCard(sectionIndex);
             }
+            updateFlowBarHighlight(sectionIndex);
           }
 
           function navigateToItem(itemId) {
@@ -1287,6 +1406,7 @@ live.get("/services/:id/live", (c) => {
                 }
 
                 activeChordPro = data.chordpro;
+                activeSongFlow = data.flow || '';
                 activeSongKey = data.key || data.originalKey || '';
                 currentSectionIndex = typeof data.currentSectionIndex === 'number' ? data.currentSectionIndex : null;
                 renderActiveSong(isNewSong);

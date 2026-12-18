@@ -54,6 +54,12 @@ export async function migrate() {
       console.log("Added secondary_role_id column to user_preferences table.");
     }
 
+    const setlistItemColumns = db.query("PRAGMA table_info(setlist_items)").all() as { name: string }[];
+    if (!setlistItemColumns.some((col) => col.name === "arrangement_flow")) {
+      db.run("ALTER TABLE setlist_items ADD COLUMN arrangement_flow TEXT");
+      console.log("Added arrangement_flow column to setlist_items table.");
+    }
+
     console.log("Migrations applied successfully!");
   } catch (error) {
     console.error("Migration failed:", error);

@@ -1,4 +1,4 @@
-import { parseChordPro, getNoteIndex, transposeChord } from "./chordpro.ts";
+import { parseChordPro, resolveOrderedSections, getNoteIndex, transposeChord } from "./chordpro.ts";
 
 export type DiagramInstrument = "guitar" | "bass" | "keyboard" | "drums";
 
@@ -750,14 +750,18 @@ function renderDrumBeatGridSVG(groove: DrumGroovePreset): string {
   return svg;
 }
 
-export function renderDrumsRoadmapHTML(chordproContent: string): string {
+export function renderDrumsRoadmapHTML(
+  chordproContent: string,
+  options?: { flow?: string | null }
+): string {
   const parsed = parseChordPro(chordproContent);
+  const orderedSections = resolveOrderedSections(parsed, options?.flow);
   const timeSig = parsed.time || "4/4";
   const isCompound68 = timeSig.startsWith("6/8");
   const beatsPerBar = timeSig.startsWith("3/") ? 3 : isCompound68 ? 6 : 4;
   const bpm = Number(parsed.tempo) || 0;
 
-  const activeSections = parsed.sections
+  const activeSections = orderedSections
     .map((sec, originalIdx) => ({ sec, originalIdx }))
     .filter(({ sec }) => sec.drumCue || sec.lines.some((l) => l.type === "lyric" || l.type === "comment"));
 
@@ -895,10 +899,11 @@ export function renderDrumsRoadmapHTML(chordproContent: string): string {
 export function renderInstrumentDiagramsHTML(
   chordproContent: string,
   transpose: number,
-  instrument: DiagramInstrument
+  instrument: DiagramInstrument,
+  options?: { flow?: string | null }
 ): string {
   if (instrument === "drums") {
-    return renderDrumsRoadmapHTML(chordproContent);
+    return renderDrumsRoadmapHTML(chordproContent, { flow: options?.flow });
   }
 
   const chords = extractUniqueChords(chordproContent, transpose);

@@ -17,6 +17,7 @@ export interface SetlistItem {
   position: number;
   notes: string | null;
   song_key_override: string | null;
+  arrangement_flow: string | null;
   band_voice_key: string | null;
   title: string;
   artist: string | null;
@@ -141,6 +142,14 @@ export function updateSetlistItemTone(data: {
       db.prepare("UPDATE setlist_items SET song_key_override = ? WHERE id = ?").run(cleanKey, item.id);
     }
   })();
+}
+
+export function updateSetlistItemFlow(itemId: number, flow: string | null): void {
+  const clean = flow ? flow.trim() : "";
+  db.prepare("UPDATE setlist_items SET arrangement_flow = ? WHERE id = ?").run(
+    clean || null,
+    itemId
+  );
 }
 
 export function removeItemFromSetlist(itemId: number): void {

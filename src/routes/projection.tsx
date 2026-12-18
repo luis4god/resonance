@@ -356,7 +356,9 @@ projection.get("/services/:id/projection", (c) => {
                   fetch('/projection/preview', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: 'chordproContent=' + encodeURIComponent(data.chordpro || '')
+                    body:
+                      'chordproContent=' + encodeURIComponent(data.chordpro || '') +
+                      (data.flow ? '&flow=' + encodeURIComponent(data.flow) : '')
                   })
                   .then(res => res.text())
                   .then(html => {
@@ -423,8 +425,9 @@ projection.get("/services/:id/projection", (c) => {
 projection.post("/projection/preview", async (c) => {
   const body = await c.req.parseBody();
   const content = (body.chordproContent as string) || "";
+  const flow = (body.flow as string) || null;
   if (!content.trim()) return c.html("");
-  const html = renderProjectionHTML(content);
+  const html = renderProjectionHTML(content, { flow });
   return c.html(html);
 });
 
