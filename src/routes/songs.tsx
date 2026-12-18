@@ -2,8 +2,17 @@ import { Hono } from "hono";
 import { Layout } from "../components/Layout.tsx";
 import { requireAuth } from "../middleware/auth.ts";
 import { getAllSongs, getSongById, createSong, updateSong, searchSongs } from "../models/song.ts";
-import { renderMusicianHTML, getNoteIndex, getTransposedNote } from "../services/chordpro.ts";
+import { renderMusicianHTML, parseChordPro, getNoteIndex, getTransposedNote } from "../services/chordpro.ts";
 import { renderInstrumentDiagramsHTML, type DiagramInstrument } from "../services/chord-diagrams.ts";
+import {
+  getSongInstrumentParts,
+  createSongInstrumentPart,
+  deleteSongInstrumentPart,
+  type InstrumentPartType
+} from "../models/song-instrument-part.ts";
+import { getAllMusicalRoles } from "../models/user-preference.ts";
+import { ALL_MUSICAL_KEYS } from "../models/band-song-key.ts";
+import { translateMusicalRole } from "../utils/i18n-es.ts";
 import type { User } from "../models/user.ts";
 
 const songs = new Hono();
@@ -252,6 +261,45 @@ songs.post("/:id/preview", async (c) => {
   return c.html(html);
 });
 
+// Song instrument parts JSON endpoint for Live Mode
+songs.get("/:id/parts.json", (c) => {
+  const id = Number(c.req.param("id"));
+  const parts = getSongInstrumentParts(id).map((p) => ({
+    ...p,
+    role_label: translateMusicalRole(p.role_name)
+  }));
+  return c.json({ parts });
+});
+
+songs.post("/:id/parts", async (c) => {
+  const id = Number(c.req.param("id"));
+  const user = c.get("user") as User;
+  const body = await c.req.parseBody();
+
+  try {
+    createSongInstrumentPart({
+      songId: id,
+      roleId: Number(body.roleId),
+      partLabel: (body.partLabel as string) || "",
+      sectionLabel: (body.sectionLabel as string) || null,
+      partType: ((body.partType as string) || "voicings") as InstrumentPartType,
+      content: (body.content as string) || "",
+      referenceKey: (body.referenceKey as string) || null,
+      createdBy: user.id
+    });
+    return c.redirect(`/songs/${id}#instrument-parts`);
+  } catch (err: any) {
+    return c.text(`Error al guardar parte: ${err.message}`, 400);
+  }
+});
+
+songs.post("/:id/parts/:partId/delete", (c) => {
+  const id = Number(c.req.param("id"));
+  const partId = Number(c.req.param("partId"));
+  deleteSongInstrumentPart(partId);
+  return c.redirect(`/songs/${id}#instrument-parts`);
+});
+
 // View Song Details
 songs.get("/:id", (c) => {
   const id = Number(c.req.param("id"));
@@ -260,6 +308,17 @@ songs.get("/:id", (c) => {
 
   const user = c.get("user") as User;
   const renderedHTML = renderMusicianHTML(song.chordpro_content);
+  const parts = getSongInstrumentParts(id);
+  const roles = getAllMusicalRoles();
+  const parsedSong = parseChordPro(song.chordpro_content);
+  const sectionLabels = Array.from(
+    new Set(parsedSong.sections.map((s) => s.label).filter((l): l is string => Boolean(l)))
+  );
+  const PART_TYPE_LABELS: Record<string, string> = {
+    tab: "Tablatura / Riff",
+    voicings: "Voicings / Mano Izq-Der",
+    arrangement: "Arreglo / Dinámica"
+  };
 
   const originalKey = song.song_key || "";
   const isMinor = originalKey.endsWith('m');
@@ -315,10 +374,130 @@ songs.get("/:id", (c) => {
           <div class="text-xs text-secondary italic">Transporta los acordes localmente.</div>
         </div>
 
-        <div class="card p-6">
+        <div class="card p-6 mb-6">
           <div class="song-sheet" id="song-sheet-display">
             {/* Inject parsed ChordPro HTML */}
             <div dangerouslySetInnerHTML={{ __html: renderedHTML }} />
+          </div>
+        </div>
+
+        {/* Level 3: Multi-Function Instrument Parts */}
+        <div class="card" id="instrument-parts">
+          <div class="card-header flex justify-between align-center flex-wrap gap-2">
+            <div>
+              <h2>🎸 Partes por Instrumento</h2>
+              <p class="text-secondary text-sm">
+                Riffs, tablaturas, voicings (Mano Izq/Der) o arreglos específicos sobre esta misma letra.
+              </p>
+            </div>
+            <span class="badge badge-outline">{parts.length} parte{parts.length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="card-body">
+            {parts.length === 0 ? (
+              <p class="text-secondary text-sm mb-4">
+                Aún no hay partes específicas por instrumento para esta canción.
+              </p>
+            ) : (
+              <div class="grid gap-3 mb-6">
+                {parts.map((part) => (
+                  <div class="instrument-part-card">
+                    <div class="flex justify-between items-center flex-wrap gap-2 mb-2">
+                      <div class="flex items-center flex-wrap gap-2">
+                        <span class="badge badge-primary badge-sm">{translateMusicalRole(part.role_name)}</span>
+                        <strong class="text-primary">{part.part_label}</strong>
+                        <span class="badge badge-outline badge-sm">{PART_TYPE_LABELS[part.part_type] || part.part_type}</span>
+                        {part.section_label ? (
+                          <span class="badge badge-info badge-sm">Sección: {part.section_label}</span>
+                        ) : (
+                          <span class="badge badge-secondary badge-sm">Toda la canción</span>
+                        )}
+                        {part.reference_key && (
+                          <span class="badge badge-outline badge-sm font-mono">Tono ref: {part.reference_key}</span>
+                        )}
+                      </div>
+                      {(user.system_role === "admin" || part.created_by === user.id) && (
+                        <form action={`/songs/${id}/parts/${part.id}/delete`} method="post">
+                          <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+                        </form>
+                      )}
+                    </div>
+                    {part.part_type === "tab" ? (
+                      <pre class="part-tab-pre">{part.content}</pre>
+                    ) : (
+                      <div class="part-text">{part.content}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <details class="inline-swap-details">
+              <summary class="btn btn-outline-primary btn-sm">+ Agregar Parte de Instrumento</summary>
+              <form action={`/songs/${id}/parts`} method="post" class="form mt-4 pt-4 border-t">
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="form-group">
+                    <label for="partRoleId">Instrumento / Rol</label>
+                    <select id="partRoleId" name="roleId" required class="form-control">
+                      <option value="">-- Elegir Instrumento --</option>
+                      {roles.map((r) => (
+                        <option value={r.id}>{translateMusicalRole(r.name)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="partType">Tipo de Parte</label>
+                    <select id="partType" name="partType" required class="form-control">
+                      <option value="voicings">Voicings / Mano Izq-Der</option>
+                      <option value="tab">Tablatura / Riff</option>
+                      <option value="arrangement">Arreglo / Dinámica</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="partLabel">Nombre / Función de la Parte</label>
+                  <input
+                    type="text"
+                    id="partLabel"
+                    name="partLabel"
+                    required
+                    class="form-control"
+                    placeholder="ej. Guitarra Líder — Riff Intro / Teclado Mano Der — Synth"
+                  />
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="form-group">
+                    <label for="partSection">Sección (opcional)</label>
+                    <select id="partSection" name="sectionLabel" class="form-control">
+                      <option value="">-- Toda la canción --</option>
+                      {sectionLabels.map((sec) => (
+                        <option value={sec}>{sec}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="partRefKey">Tono en el que se escribió</label>
+                    <select id="partRefKey" name="referenceKey" class="form-control">
+                      <option value="">-- Sin tono fijo --</option>
+                      {ALL_MUSICAL_KEYS.map((k) => (
+                        <option value={k} selected={k === song.song_key}>{k}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="partContent">Contenido (Tablatura, Voicings o Notas)</label>
+                  <textarea
+                    id="partContent"
+                    name="content"
+                    required
+                    rows={5}
+                    class="form-control font-mono text-sm"
+                    placeholder={"ej. e|--10-12-10-8--|\nB|--------------|\n\no: Mano Izq: octavas en bajo · Mano Der: inversiones cerradas en G2 - D/F# - Em9"}
+                  ></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Guardar Parte de Instrumento</button>
+              </form>
+            </details>
           </div>
         </div>
       </div>

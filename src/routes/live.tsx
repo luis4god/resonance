@@ -157,6 +157,8 @@ live.get("/services/:id/live", (c) => {
         data-pref-nashville={prefs.live_nashville}
         data-pref-capo={prefs.live_capo}
         data-default-instrument={defaultInstrument}
+        data-primary-role={prefs.primary_role_name || ""}
+        data-secondary-role={prefs.secondary_role_name || ""}
       >
         {/* Sidebar: Setlist Navigation */}
         <aside class="live-setlist-sidebar card" data-panel="setlist">
@@ -350,6 +352,9 @@ live.get("/services/:id/live", (c) => {
               <p class="text-secondary text-sm">Selecciona una canción para ver los diagramas.</p>
             </div>
           </div>
+
+          {/* Level 3: Multi-Function Instrument Parts Filter Bar (auto-shown only when song has parts) */}
+          <div class="live-parts-bar" id="live-parts-bar" hidden></div>
 
           <div class="card-body live-sheet-body" id="live-chord-sheet">
             <div class="text-secondary text-center py-12">
@@ -868,9 +873,169 @@ live.get("/services/:id/live", (c) => {
           }
 
           let currentRole = 'musician';
+          let activeSongId = null;
+          let activeSongParts = [];
+          let activePartFilter = 'auto'; // 'auto' | 'all' | 'none' | role_name
+          let activeSongKey = '';
           let activeChordPro = '';
           let activeTransposeOffset = 0;
           let currentSectionIndex = null;
+
+          const primaryRoleName = grid.dataset.primaryRole || '';
+          const secondaryRoleName = grid.dataset.secondaryRole || '';
+          const partsBarEl = document.getElementById('live-parts-bar');
+
+          function computeSemitoneDiff(fromKey, toKey) {
+            if (!fromKey || !toKey) return null;
+            const a = getNoteIndex(fromKey);
+            const b = getNoteIndex(toKey);
+            if (a === -1 || b === -1) return null;
+            let diff = b - a;
+            while (diff < -5) diff += 12;
+            while (diff > 6) diff -= 12;
+            return diff;
+          }
+
+          function getVisibleParts() {
+            if (!activeSongParts.length || activePartFilter === 'none') return [];
+            if (activePartFilter === 'all') return activeSongParts;
+            if (activePartFilter === 'auto') {
+              const mine = activeSongParts.filter(
+                (p) => p.role_name === primaryRoleName || p.role_name === secondaryRoleName
+              );
+              return mine.length > 0 ? mine : activeSongParts;
+            }
+            return activeSongParts.filter((p) => p.role_name === activePartFilter);
+          }
+
+          function renderPartsBar() {
+            if (!partsBarEl) return;
+            if (!activeSongParts.length) {
+              partsBarEl.hidden = true;
+              partsBarEl.innerHTML = '';
+              return;
+            }
+            partsBarEl.hidden = false;
+            const uniqueRoles = [];
+            const seen = new Set();
+            activeSongParts.forEach((p) => {
+              if (!seen.has(p.role_name)) {
+                seen.add(p.role_name);
+                uniqueRoles.push({ name: p.role_name, label: p.role_label || p.role_name });
+              }
+            });
+
+            const buttons = [
+              { id: 'auto', label: '✨ Mi Parte' },
+              ...uniqueRoles.map((r) => ({ id: r.name, label: r.label })),
+              { id: 'all', label: 'Todas (' + activeSongParts.length + ')' },
+              { id: 'none', label: 'Ocultar' }
+            ];
+
+            partsBarEl.innerHTML =
+              '<span class="live-parts-title">Partes:</span>' +
+              buttons
+                .map(
+                  (b) =>
+                    \`<button type="button" class="diagram-inst-btn \${activePartFilter === b.id ? 'is-active' : ''}" data-part-filter="\${b.id}">\${b.label}</button>\`
+                )
+                .join('');
+
+            partsBarEl.querySelectorAll('[data-part-filter]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                activePartFilter = btn.dataset.partFilter;
+                renderPartsBar();
+                injectInstrumentPartsIntoSheet();
+              });
+            });
+          }
+
+          function buildPartCardHTML(part) {
+            const diff = computeSemitoneDiff(part.reference_key, activeSongKey);
+            let shiftBadge = '';
+            if (part.reference_key && diff !== null) {
+              if (diff === 0) {
+                shiftBadge = \`<span class="badge badge-outline badge-sm font-mono">Tono \${part.reference_key}</span>\`;
+              } else {
+                const sign = diff > 0 ? '+' : '';
+                shiftBadge = \`<span class="badge badge-warning badge-sm font-mono">Escrito en \${part.reference_key} · \${sign}\${diff} trastes</span>\`;
+              }
+            }
+            const bodyHtml =
+              part.part_type === 'tab'
+                ? \`<pre class="part-tab-pre">\${part.content}</pre>\`
+                : \`<div class="part-text">\${part.content}</div>\`;
+
+            return \`
+              <div class="live-instrument-part-overlay">
+                <div class="live-part-header">
+                  <span class="badge badge-primary badge-sm">\${part.role_label || part.role_name}</span>
+                  <strong>\${part.part_label}</strong>
+                  \${shiftBadge}
+                </div>
+                \${bodyHtml}
+              </div>
+            \`;
+          }
+
+          function injectInstrumentPartsIntoSheet() {
+            sheetEl.querySelectorAll('.live-instrument-part-overlay').forEach((el) => el.remove());
+            const visible = getVisibleParts();
+            if (!visible.length) return;
+
+            const viewRoot = sheetEl.querySelector('.chordpro-musician-view');
+            if (!viewRoot) return;
+
+            const sections = Array.from(sheetEl.querySelectorAll('.section'));
+            const songHeader = viewRoot.querySelector('.song-header');
+
+            visible.forEach((part) => {
+              const wrapper = document.createElement('div');
+              wrapper.innerHTML = buildPartCardHTML(part).trim();
+              const card = wrapper.firstElementChild;
+              if (!card) return;
+
+              if (part.section_label) {
+                const targetLabel = part.section_label.trim().toLowerCase();
+                const matchingSec = sections.find((sec) => {
+                  const lbl = sec.querySelector('.section-label')?.textContent?.trim().toLowerCase() || '';
+                  return lbl === targetLabel;
+                });
+                if (matchingSec) {
+                  const body = matchingSec.querySelector('.section-body');
+                  if (body) {
+                    body.prepend(card);
+                    return;
+                  }
+                }
+              }
+
+              if (songHeader) {
+                songHeader.insertAdjacentElement('afterend', card);
+              } else {
+                viewRoot.prepend(card);
+              }
+            });
+          }
+
+          function fetchSongInstrumentParts(songId) {
+            if (!songId) {
+              activeSongParts = [];
+              renderPartsBar();
+              return;
+            }
+            fetch('/songs/' + songId + '/parts.json')
+              .then((res) => res.json())
+              .then((payload) => {
+                activeSongParts = Array.isArray(payload.parts) ? payload.parts : [];
+                renderPartsBar();
+                injectInstrumentPartsIntoSheet();
+              })
+              .catch(() => {
+                activeSongParts = [];
+                renderPartsBar();
+              });
+          }
 
           function updateTransposeDropdownOptions(originalKey, currentTranspose) {
             const select = document.getElementById('live-global-transpose-select');
@@ -967,6 +1132,7 @@ live.get("/services/:id/live", (c) => {
               if (diagramsOpen) {
                 renderActiveDiagrams();
               }
+              injectInstrumentPartsIntoSheet();
             });
           }
 
@@ -1121,8 +1287,15 @@ live.get("/services/:id/live", (c) => {
                 }
 
                 activeChordPro = data.chordpro;
+                activeSongKey = data.key || data.originalKey || '';
                 currentSectionIndex = typeof data.currentSectionIndex === 'number' ? data.currentSectionIndex : null;
                 renderActiveSong(isNewSong);
+                if (data.songId && data.songId !== activeSongId) {
+                  activeSongId = data.songId;
+                  fetchSongInstrumentParts(activeSongId);
+                } else {
+                  injectInstrumentPartsIntoSheet();
+                }
               }
               else if (data.type === 'section_focused') {
                 currentSectionIndex = data.sectionIndex;

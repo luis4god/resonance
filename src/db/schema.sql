@@ -208,3 +208,18 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   live_capo INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Level 3: Optional per-instrument / multi-function song parts (riffs, voicings, LH/RH, bass lines)
+CREATE TABLE IF NOT EXISTS song_instrument_parts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+  part_label TEXT NOT NULL,
+  section_label TEXT,
+  part_type TEXT NOT NULL DEFAULT 'voicings' CHECK(part_type IN ('tab', 'voicings', 'arrangement')),
+  content TEXT NOT NULL,
+  reference_key TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);

@@ -169,6 +169,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                 ws.send(JSON.stringify({
                   type: "song_changed",
                   setlistItemId: item.id,
+                  songId: item.song_id,
                   songTitle: item.title,
                   chordpro: item.chordpro_content,
                   position: item.position,
@@ -223,6 +224,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
               broadcast(currentRoom, {
                 type: "song_changed",
                 setlistItemId: item.id,
+                songId: item.song_id,
                 songTitle: item.title,
                 chordpro: item.chordpro_content,
                 position: item.position,
@@ -279,6 +281,7 @@ export const liveWebSocketHandler = upgradeWebSocket((c) => {
                 broadcast(currentRoom, {
                   type: "song_changed",
                   setlistItemId: item.id,
+                  songId: item.song_id,
                   songTitle: item.title,
                   chordpro: item.chordpro_content,
                   position: item.position,
