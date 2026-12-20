@@ -43,9 +43,8 @@ live.get("/services/:id/live", (c) => {
   for (let i = 0; i < items.length - 1; i++) {
     const curr = items[i];
     const next = items[i + 1];
-    if (!curr.transition_engine) continue;
     const analysis = analyzeSetlistTransition(curr, next);
-    if (curr.transition_engine === "none") {
+    if (!curr.transition_engine || curr.transition_engine === "none") {
       liveTransitionsMap[curr.song_id] = {
         nextSongId: next.song_id,
         nextTitle: next.title,

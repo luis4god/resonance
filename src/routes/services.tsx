@@ -86,10 +86,13 @@ function renderSetlistItemsTable(
                 );
                 const nextItem = index < items.length - 1 ? items[index + 1] : null;
                 const transition = nextItem ? analyzeSetlistTransition(item, nextItem) : null;
-                const isNoBridge = item.transition_engine === "none";
-                const selectedEngine = transition && item.transition_engine && !isNoBridge
+                const selectedEngine = transition && item.transition_engine && item.transition_engine !== "none"
                   ? transition.engines.find((e) => e.id === item.transition_engine) || null
                   : null;
+                const isNoBridge = !selectedEngine;
+                const initialSlideIdx = transition && selectedEngine
+                  ? transition.engines.findIndex((e) => e.id === selectedEngine.id) + 1
+                  : 0;
                 const colSpanCount = isVoiceLeader && isEditable ? 6 : 5;
                 return (
                 <>
@@ -275,20 +278,16 @@ function renderSetlistItemsTable(
                               {" "}({transition.from.effectiveKey} → {transition.to.effectiveKey})
                             </span>
                           </span>
-                          {isNoBridge ? (
-                            <span class="harmony-none-pill" title="Corte limpio o pausa hablada antes de la siguiente canción">
-                              ⏸ Sin puente
-                            </span>
-                          ) : selectedEngine ? (
+                          {selectedEngine ? (
                             <span class="harmony-chosen-pill" title={`Puente guardado para Sala En Vivo (${selectedEngine.name})`}>
                               ✓ {selectedEngine.icon} {selectedEngine.chords.join(" → ")}
                             </span>
                           ) : (
-                            <span class="harmony-quick-preview">
-                              🔺 {transition.engines[0].chords.join(" → ")}
+                            <span class="harmony-none-pill" title="Por defecto: corte limpio o pausa hablada antes de la siguiente canción">
+                              ⏸ Sin puente
                             </span>
                           )}
-                          <span class="harmony-toggle-label">🎹 6 Generadores ▾</span>
+                          <span class="harmony-toggle-label">🎹 Puentes ▾</span>
                         </summary>
 
                         <div class="harmony-drawer">
@@ -302,9 +301,93 @@ function renderSetlistItemsTable(
                             )}
                           </div>
 
-                          <div class="harmony-engines-grid">
+                          <div class="harmony-carousel" data-initial-index={initialSlideIdx}>
+                            <div class="harmony-carousel-nav">
+                              <button
+                                type="button"
+                                class="btn btn-outline btn-sm harmony-carousel-prev"
+                                aria-label="Generador anterior"
+                              >
+                                ◀
+                              </button>
+                              <div class="harmony-carousel-tabs" role="tablist" aria-label="Generadores de armonía">
+                                <button
+                                  type="button"
+                                  role="tab"
+                                  class={`harmony-carousel-tab${initialSlideIdx === 0 ? " is-active" : ""}${isNoBridge ? " is-chosen" : ""}`}
+                                  data-slide-index={0}
+                                  aria-selected={initialSlideIdx === 0 ? "true" : "false"}
+                                >
+                                  ⏸ Sin puente{isNoBridge ? " ✓" : ""}
+                                </button>
+                                {transition.engines.map((eng, eIdx) => {
+                                  const slideIdx = eIdx + 1;
+                                  const isChosen = selectedEngine?.id === eng.id;
+                                  const shortName =
+                                    eng.id === "tonnetz" ? "Tonnetz"
+                                    : eng.id === "circle" ? "5tas"
+                                    : eng.id === "gospel" ? "Gospel"
+                                    : eng.id === "modal" ? "Modal"
+                                    : eng.id === "negative" ? "Negativa"
+                                    : "Markov";
+                                  return (
+                                    <button
+                                      type="button"
+                                      role="tab"
+                                      class={`harmony-carousel-tab${slideIdx === initialSlideIdx ? " is-active" : ""}${isChosen ? " is-chosen" : ""}`}
+                                      data-slide-index={slideIdx}
+                                      aria-selected={slideIdx === initialSlideIdx ? "true" : "false"}
+                                    >
+                                      {eng.icon} {shortName}{isChosen ? " ✓" : ""}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <span class="harmony-carousel-counter">
+                                {initialSlideIdx + 1} / {transition.engines.length + 1}
+                              </span>
+                              <button
+                                type="button"
+                                class="btn btn-outline btn-sm harmony-carousel-next"
+                                aria-label="Siguiente generador"
+                              >
+                                ▶
+                              </button>
+                            </div>
+
+                            <div class="harmony-carousel-track">
+                            <div class={`harmony-engine-card harmony-engine-none${isNoBridge ? " is-selected" : ""}`}>
+                              <div class="harmony-engine-header">
+                                <div>
+                                  <div class="harmony-engine-title">
+                                    <span>⏸</span> Sin puente
+                                  </div>
+                                  <div class="harmony-engine-tagline">Por defecto · Corte limpio, pausa hablada u oración</div>
+                                </div>
+                              </div>
+                              <p class="harmony-engine-desc">
+                                Termina <strong>{transition.from.title}</strong> por completo sin enlazar acordes antes de iniciar{" "}
+                                <strong>{transition.to.title}</strong>. Si deseas un enlace musical, desliza o elige uno de los 6 generadores.
+                              </p>
+                              <div class="harmony-engine-actions">
+                                {isNoBridge ? (
+                                  <span class="harmony-chosen-badge">✓ Sin puente (Activo por defecto)</span>
+                                ) : isVoiceLeader && isEditable ? (
+                                  <form
+                                    action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
+                                    method="post"
+                                  >
+                                    <input type="hidden" name="clear" value="1" />
+                                    <button type="submit" class="btn btn-outline btn-sm">
+                                      Elegir Sin puente
+                                    </button>
+                                  </form>
+                                ) : null}
+                              </div>
+                            </div>
+
                             {transition.engines.map((eng) => {
-                              const isChosen = item.transition_engine === eng.id;
+                              const isChosen = selectedEngine?.id === eng.id;
                               return (
                               <div class={`harmony-engine-card harmony-engine-${eng.id}${isChosen ? " is-selected" : ""}`}>
                                 <div class="harmony-engine-header">
@@ -387,49 +470,6 @@ function renderSetlistItemsTable(
                               </div>
                               );
                             })}
-
-                            <div class={`harmony-engine-card harmony-engine-none${isNoBridge ? " is-selected" : ""}`}>
-                              <div class="harmony-engine-header">
-                                <div>
-                                  <div class="harmony-engine-title">
-                                    <span>⏸</span> Sin puente
-                                  </div>
-                                  <div class="harmony-engine-tagline">Corte limpio, pausa hablada u oración</div>
-                                </div>
-                              </div>
-                              <p class="harmony-engine-desc">
-                                Termina <strong>{transition.from.title}</strong> por completo sin enlazar acordes antes de iniciar{" "}
-                                <strong>{transition.to.title}</strong>. En la Sala En Vivo se mostrará el aviso de pausa a la banda.
-                              </p>
-                              <div class="harmony-engine-actions">
-                                {isNoBridge ? (
-                                  <>
-                                    <span class="harmony-chosen-badge">✓ Sin puente elegido (En Vivo)</span>
-                                    {isVoiceLeader && isEditable && (
-                                      <form
-                                        action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
-                                        method="post"
-                                      >
-                                        <input type="hidden" name="clear" value="1" />
-                                        <button type="submit" class="btn btn-outline btn-sm">
-                                          Quitar
-                                        </button>
-                                      </form>
-                                    )}
-                                  </>
-                                ) : isVoiceLeader && isEditable ? (
-                                  <form
-                                    action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
-                                    method="post"
-                                  >
-                                    <input type="hidden" name="engine" value="none" />
-                                    <input type="hidden" name="chords" value="" />
-                                    <button type="submit" class="btn btn-outline btn-sm">
-                                      Elegir Sin puente
-                                    </button>
-                                  </form>
-                                ) : null}
-                              </div>
                             </div>
                           </div>
                         </div>
@@ -1981,6 +2021,91 @@ services.get("/:id/setlist", (c) => {
                   btn.disabled = false;
                 }, chords.length * dur * 1000 + 100);
               });
+
+              // Carousel navigation for Harmony Generators
+              function syncCarouselState(carousel, idx) {
+                const track = carousel.querySelector('.harmony-carousel-track');
+                const tabs = carousel.querySelectorAll('.harmony-carousel-tab');
+                const counter = carousel.querySelector('.harmony-carousel-counter');
+                const total = tabs.length;
+                if (!track || !total) return;
+                const clamped = ((idx % total) + total) % total;
+                carousel.dataset.currentIndex = String(clamped);
+                tabs.forEach((t, i) => {
+                  const active = i === clamped;
+                  t.classList.toggle('is-active', active);
+                  t.setAttribute('aria-selected', active ? 'true' : 'false');
+                  if (active) {
+                    const tabsBar = carousel.querySelector('.harmony-carousel-tabs');
+                    if (tabsBar) {
+                      const targetLeft = t.offsetLeft - tabsBar.clientWidth / 2 + t.clientWidth / 2;
+                      tabsBar.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+                    }
+                  }
+                });
+                if (counter) counter.textContent = (clamped + 1) + ' / ' + total;
+              }
+
+              function goToCarouselSlide(carousel, idx, instant) {
+                const track = carousel.querySelector('.harmony-carousel-track');
+                const tabs = carousel.querySelectorAll('.harmony-carousel-tab');
+                const total = tabs.length;
+                if (!track || !total) return;
+                const clamped = ((idx % total) + total) % total;
+                const slideW = track.clientWidth || 1;
+                track.scrollTo({ left: clamped * slideW, behavior: instant ? 'auto' : 'smooth' });
+                syncCarouselState(carousel, clamped);
+              }
+
+              document.addEventListener('click', function(e) {
+                const prevBtn = e.target.closest('.harmony-carousel-prev');
+                if (prevBtn) {
+                  const carousel = prevBtn.closest('.harmony-carousel');
+                  if (!carousel) return;
+                  const curr = parseInt(carousel.dataset.currentIndex || carousel.dataset.initialIndex || '0', 10);
+                  goToCarouselSlide(carousel, curr - 1, false);
+                  return;
+                }
+                const nextBtn = e.target.closest('.harmony-carousel-next');
+                if (nextBtn) {
+                  const carousel = nextBtn.closest('.harmony-carousel');
+                  if (!carousel) return;
+                  const curr = parseInt(carousel.dataset.currentIndex || carousel.dataset.initialIndex || '0', 10);
+                  goToCarouselSlide(carousel, curr + 1, false);
+                  return;
+                }
+                const tabBtn = e.target.closest('.harmony-carousel-tab');
+                if (tabBtn) {
+                  const carousel = tabBtn.closest('.harmony-carousel');
+                  if (!carousel) return;
+                  const idx = parseInt(tabBtn.getAttribute('data-slide-index') || '0', 10);
+                  goToCarouselSlide(carousel, idx, false);
+                }
+              });
+
+              // Jump to chosen slide when expanding a transition drawer
+              document.addEventListener('toggle', function(e) {
+                const details = e.target;
+                if (!details || !details.classList || !details.classList.contains('harmony-details') || !details.open) return;
+                const carousel = details.querySelector('.harmony-carousel');
+                if (!carousel) return;
+                const initIdx = parseInt(carousel.dataset.currentIndex || carousel.dataset.initialIndex || '0', 10);
+                requestAnimationFrame(() => goToCarouselSlide(carousel, initIdx, true));
+              }, true);
+
+              // Sync active tab when user swipes horizontally on touch devices
+              let scrollTimer = null;
+              document.addEventListener('scroll', function(e) {
+                const track = e.target;
+                if (!track || !track.classList || !track.classList.contains('harmony-carousel-track')) return;
+                clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(() => {
+                  const carousel = track.closest('.harmony-carousel');
+                  if (!carousel || !track.clientWidth) return;
+                  const idx = Math.round(track.scrollLeft / track.clientWidth);
+                  syncCarouselState(carousel, idx);
+                }, 80);
+              }, true);
             })();
           `
         }}
