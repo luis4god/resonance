@@ -616,9 +616,22 @@ export function renderProjectionHTML(
 
   // For projection, we split sections into separate screen slides in exact playing sequence
   orderedSections.forEach((section, sIndex) => {
-    // Only project sections with actual lyrics
-    const hasLyrics = section.lines.some((l) => l.type === "lyric");
-    if (!hasLyrics) return;
+    const projectedLines: string[] = [];
+
+    section.lines.forEach((line) => {
+      if (line.type === "lyric" && Array.isArray(line.content)) {
+        // Strip all chords and combine text segments
+        const cleanText = line.content.map((seg) => seg.text).join("").trim();
+        // Skip instrumental-only lines (e.g. "| | |" or "(x2)" left after stripping chords)
+        const withoutMarkers = cleanText.replace(/\(\s*x?\d+x?\s*\)|[|\-–—/\\·•.,:;()\[\]\s]/gi, "");
+        if (cleanText && withoutMarkers.length > 0) {
+          projectedLines.push(cleanText);
+        }
+      }
+    });
+
+    // Only project sections with actual singable lyrics
+    if (projectedLines.length === 0) return;
 
     html += `<div class="slide" data-slide-index="${sIndex}">`;
     if (section.label) {
@@ -626,14 +639,8 @@ export function renderProjectionHTML(
     }
     html += `<div class="slide-content">`;
 
-    section.lines.forEach((line) => {
-      if (line.type === "lyric" && Array.isArray(line.content)) {
-        // Strip all chords and combine text segments
-        const cleanText = line.content.map((seg) => seg.text).join("").trim();
-        if (cleanText) {
-          html += `<p class="projection-line">${cleanText}</p>`;
-        }
-      }
+    projectedLines.forEach((cleanText) => {
+      html += `<p class="projection-line">${cleanText}</p>`;
     });
 
     html += `</div></div>`;

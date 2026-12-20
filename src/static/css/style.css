@@ -1479,11 +1479,13 @@
     user-select: none;
   }
 
-  .live-sheet-body.hide-chords .chord {
+  .live-sheet-body.hide-chords .chord,
+  #live-chord-sheet.hide-chords .chord {
     display: none;
   }
 
-  .live-sheet-body.hide-chords .line-lyric-with-chords {
+  .live-sheet-body.hide-chords .line-lyric-with-chords,
+  #live-chord-sheet.hide-chords .line-lyric-with-chords {
     row-gap: 0.3rem;
   }
 
@@ -2659,17 +2661,20 @@
       padding: 1.5rem 2rem;
     }
 
-    @container (min-width: 620px) {
-      .live-sheet-body.is-two-col .chordpro-musician-view {
+    @container (min-width: 520px) {
+      .live-sheet-body.is-two-col .chordpro-musician-view,
+      #live-chord-sheet.is-two-col .chordpro-musician-view {
         columns: 2;
-        column-gap: 2.25rem;
+        column-gap: 1.75rem;
       }
 
-      .live-sheet-body.is-two-col .song-header {
+      .live-sheet-body.is-two-col .song-header,
+      #live-chord-sheet.is-two-col .song-header {
         column-span: all;
       }
 
-      .live-sheet-body.is-two-col .section {
+      .live-sheet-body.is-two-col .section,
+      #live-chord-sheet.is-two-col .section {
         break-inside: avoid;
       }
     }
