@@ -1132,6 +1132,10 @@
     .table-wrapper tbody td:nth-child(6)::before {
       content: var(--label-6, "Acciones") ": " / var(--label-6, "Acciones");
     }
+
+    .table-wrapper tbody td:nth-child(7)::before {
+      content: var(--label-7, "Acciones") ": " / var(--label-7, "Acciones");
+    }
   }
 
   /* Badges */
@@ -2723,19 +2727,19 @@
   }
 
   /* ==========================================================================
-     Harmony Transition Generators (Between Setlist Songs)
+     Harmony Transition Generators (Between Setlist Songs — Theme-Aware)
      ========================================================================== */
   .table tbody tr.harmony-transition-row {
-    background: rgba(15, 23, 42, 0.55);
+    background: var(--bg-input);
   }
 
   .table tbody tr.harmony-transition-row:hover {
-    background: rgba(15, 23, 42, 0.72);
+    background: color-mix(in srgb, var(--bg-input) 82%, var(--accent-primary) 18%);
   }
 
   .table tbody td.harmony-transition-cell {
     padding: 0.4rem 0.75rem;
-    border-block: 1px dashed rgba(148, 163, 184, 0.25);
+    border-block: 1px dashed var(--border-color);
   }
 
   @container (inline-size < 600px) {
@@ -2743,7 +2747,7 @@
       margin-block: -0.35rem 0.65rem;
       padding: 0.45rem 0.6rem;
       border-style: dashed;
-      background: rgba(15, 23, 42, 0.65);
+      background: var(--bg-input);
     }
 
     .table-wrapper tbody td.harmony-transition-cell {
@@ -2772,6 +2776,7 @@
     font-size: 0.84rem;
     user-select: none;
     padding: 0.2rem 0;
+    color: var(--text-primary);
   }
 
   .harmony-summary::-webkit-details-marker {
@@ -2792,19 +2797,19 @@
   .harmony-compat-smooth {
     background: rgba(16, 185, 129, 0.16);
     color: #6ee7b7;
-    border: 1px solid rgba(16, 185, 129, 0.35);
+    border: 1px solid rgba(16, 185, 129, 0.38);
   }
 
   .harmony-compat-step {
     background: rgba(245, 158, 11, 0.16);
     color: #fcd34d;
-    border: 1px solid rgba(245, 158, 11, 0.35);
+    border: 1px solid rgba(245, 158, 11, 0.38);
   }
 
   .harmony-compat-distant {
     background: rgba(244, 63, 94, 0.16);
     color: #fda4af;
-    border: 1px solid rgba(244, 63, 94, 0.35);
+    border: 1px solid rgba(244, 63, 94, 0.38);
   }
 
   .harmony-edge-info {
@@ -2818,8 +2823,8 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.78rem;
     color: #7dd3fc;
-    background: rgba(56, 189, 248, 0.1);
-    border: 1px solid rgba(56, 189, 248, 0.22);
+    background: rgba(14, 165, 233, 0.12);
+    border: 1px solid rgba(14, 165, 233, 0.28);
     padding: 0.15rem 0.5rem;
     border-radius: 6px;
   }
@@ -2850,7 +2855,7 @@
 
   .harmony-tempo-cue {
     background: rgba(245, 158, 11, 0.14);
-    border: 1px solid rgba(245, 158, 11, 0.3);
+    border: 1px solid rgba(245, 158, 11, 0.35);
     color: #fde68a;
     padding: 0.2rem 0.55rem;
     border-radius: 6px;
@@ -2901,7 +2906,7 @@
     flex-shrink: 0;
     appearance: none;
     border: 1px solid var(--border-color);
-    background: rgba(15, 23, 42, 0.55);
+    background: var(--bg-card);
     color: var(--text-secondary);
     border-radius: 999px;
     padding: 0.22rem 0.6rem;
@@ -2914,22 +2919,22 @@
 
   .harmony-carousel-tab:hover {
     color: var(--text-primary);
-    border-color: rgba(148, 163, 184, 0.5);
+    border-color: var(--accent-primary);
   }
 
   .harmony-carousel-tab.is-chosen {
-    border-color: rgba(16, 185, 129, 0.5);
+    border-color: rgba(16, 185, 129, 0.55);
     color: #6ee7b7;
   }
 
   .harmony-carousel-tab.is-active {
     background: rgba(245, 158, 11, 0.18);
     border-color: rgba(245, 158, 11, 0.65);
-    color: #fbbf24;
+    color: var(--accent-primary);
   }
 
   .harmony-carousel-tab.is-active.is-chosen {
-    background: rgba(16, 185, 129, 0.22);
+    background: rgba(16, 185, 129, 0.2);
     border-color: rgba(16, 185, 129, 0.8);
     color: #6ee7b7;
   }
@@ -2976,7 +2981,7 @@
   }
 
   .harmony-engine-card.harmony-engine-tonnetz {
-    border-color: rgba(56, 189, 248, 0.35);
+    border-color: rgba(14, 165, 233, 0.4);
   }
 
   .harmony-engine-header {
@@ -3010,7 +3015,8 @@
     align-items: center;
     gap: 0.35rem;
     padding: 0.45rem 0.55rem;
-    background: rgba(15, 23, 42, 0.5);
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
     border-radius: 6px;
   }
 
@@ -3026,13 +3032,13 @@
   .harmony-chord-pill.is-end {
     background: rgba(245, 158, 11, 0.18);
     color: #fbbf24;
-    border: 1px solid rgba(245, 158, 11, 0.4);
+    border: 1px solid rgba(245, 158, 11, 0.42);
   }
 
   .harmony-chord-pill.is-bridge {
-    background: rgba(56, 189, 248, 0.2);
+    background: rgba(14, 165, 233, 0.18);
     color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.45);
+    border: 1px solid rgba(14, 165, 233, 0.45);
   }
 
   .harmony-arrow {
@@ -3073,26 +3079,15 @@
   .harmony-none-pill {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.14);
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
     padding: 0.15rem 0.55rem;
     border-radius: 6px;
   }
 
   .harmony-engine-card.harmony-engine-none {
     border-style: dashed;
-  }
-
-  .live-transition-banner.is-none {
-    border-color: rgba(148, 163, 184, 0.4);
-    background: rgba(15, 23, 42, 0.65);
-  }
-
-  .live-transition-engine.is-none {
-    color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.16);
-    border-color: rgba(148, 163, 184, 0.35);
   }
 
   .harmony-engine-card.is-selected {
@@ -3104,7 +3099,7 @@
   .harmony-engine-actions {
     margin-block-start: auto;
     padding-block-start: 0.45rem;
-    border-block-start: 1px dashed rgba(148, 163, 184, 0.2);
+    border-block-start: 1px dashed var(--border-color);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -3123,14 +3118,112 @@
 
   /* Live Service Chosen Transition Banner */
   .live-transition-banner {
-    margin: 0 1.25rem 1rem;
-    padding: 0.9rem 1rem;
+    margin: 1rem 0 0.25rem;
+    padding: 0.85rem 1rem;
     border-radius: var(--radius-sm);
-    border: 1px solid rgba(56, 189, 248, 0.4);
-    background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.72));
+    border: 1px solid rgba(14, 165, 233, 0.42);
+    background: var(--bg-input);
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
+  }
+
+  /* Minimalist Stage-First Live View Layout */
+  .live-top-bar-minimal {
+    padding-block: 0.2rem;
+    gap: 0.45rem;
+  }
+
+  .live-compact-btn {
+    padding: 0.28rem 0.6rem;
+    font-size: 0.78rem;
+    min-block-size: 32px;
+  }
+
+  .live-session-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+  }
+
+  .live-session-drawer[hidden],
+  .live-stage-controls[hidden] {
+    display: none !important;
+  }
+
+  .live-sheet-header-minimal {
+    padding: 0.6rem 0.9rem;
+    gap: 0.6rem;
+  }
+
+  .live-sheet-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    inline-size: 100%;
+  }
+
+  .live-sheet-topbar .live-song-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.55rem;
+    min-inline-size: 0;
+  }
+
+  .live-sheet-topbar #current-song-title {
+    font-size: 1.05rem;
+    line-height: 1.25;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .live-sheet-topbar #current-song-meta {
+    display: none;
+  }
+
+  .live-sheet-header-minimal .live-stage-controls {
+    padding-block-start: 0.55rem;
+    border-block-start: 1px solid var(--border-color);
+  }
+
+  /* Avoid repeating Song Title/Header inside the live lyrics sheet */
+  .live-sheet-body .song-header {
+    display: none;
+  }
+
+  /* Keep flow bar ultra-compact (1 row) */
+  .live-flow-bar {
+    padding: 0.35rem 0.75rem;
+    gap: 0.45rem;
+  }
+
+  @media (max-width: 640px) {
+    .live-flow-status {
+      display: none;
+    }
+
+    .live-mobile-tabs {
+      margin-block-end: 0.5rem;
+      padding: 0.25rem;
+    }
+
+    .live-tab-btn {
+      padding: 0.4rem 0.5rem;
+      font-size: 0.8rem;
+    }
+  }
+
+  .live-transition-banner.is-none {
+    border-color: var(--border-color);
+    background: var(--bg-input);
   }
 
   .live-transition-banner[hidden] {
@@ -3158,10 +3251,16 @@
     font-size: 0.78rem;
     font-weight: 700;
     color: #7dd3fc;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(14, 165, 233, 0.14);
+    border: 1px solid rgba(14, 165, 233, 0.35);
     padding: 0.18rem 0.55rem;
     border-radius: 999px;
+  }
+
+  .live-transition-engine.is-none {
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border-color: var(--border-color);
   }
 
   .live-transition-chords .harmony-chord-pill {
@@ -3173,6 +3272,49 @@
     margin: 0;
     font-size: 0.8rem;
     color: var(--text-secondary);
+  }
+
+  /* Light Theme Contrast Overrides for Harmony Generators & Live Transition Banner */
+  :root[data-theme="light"] .harmony-compat-smooth {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.35);
+  }
+
+  :root[data-theme="light"] .harmony-compat-step {
+    background: rgba(245, 158, 11, 0.15);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.4);
+  }
+
+  :root[data-theme="light"] .harmony-compat-distant {
+    background: rgba(244, 63, 94, 0.12);
+    color: #be123c;
+    border-color: rgba(225, 29, 72, 0.35);
+  }
+
+  :root[data-theme="light"] .harmony-quick-preview,
+  :root[data-theme="light"] .harmony-chord-pill.is-bridge,
+  :root[data-theme="light"] .live-transition-engine {
+    color: #0369a1;
+    background: rgba(14, 165, 233, 0.12);
+    border-color: rgba(2, 132, 199, 0.35);
+  }
+
+  :root[data-theme="light"] .harmony-tempo-cue,
+  :root[data-theme="light"] .harmony-chord-pill.is-start,
+  :root[data-theme="light"] .harmony-chord-pill.is-end {
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.15);
+    border-color: rgba(217, 119, 6, 0.4);
+  }
+
+  :root[data-theme="light"] .harmony-chosen-pill,
+  :root[data-theme="light"] .harmony-chosen-badge,
+  :root[data-theme="light"] .harmony-carousel-tab.is-chosen,
+  :root[data-theme="light"] .harmony-carousel-tab.is-active.is-chosen {
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.5);
   }
 }
 

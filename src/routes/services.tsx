@@ -64,7 +64,7 @@ function renderSetlistItemsTable(
         <div class="table-wrapper">
           <table
             class="table"
-            style="--label-2: 'Canción'; --label-3: 'Artista'; --label-4: 'Tono'; --label-5: 'Notas'; --label-6: 'Acciones';"
+            style="--label-2: 'Canción'; --label-3: 'Artista'; --label-4: 'Tono'; --label-5: 'Aclaraciones'; --label-6: 'Secuencia'; --label-7: 'Acciones';"
           >
             <thead>
               <tr>
@@ -72,7 +72,8 @@ function renderSetlistItemsTable(
                 <th>Canción</th>
                 <th>Artista</th>
                 <th>Tono</th>
-                <th>Notas</th>
+                <th>Aclaraciones</th>
+                <th>Secuencia</th>
                 {isVoiceLeader && isEditable && <th>Acciones</th>}
               </tr>
             </thead>
@@ -93,7 +94,7 @@ function renderSetlistItemsTable(
                 const initialSlideIdx = transition && selectedEngine
                   ? transition.engines.findIndex((e) => e.id === selectedEngine.id) + 1
                   : 0;
-                const colSpanCount = isVoiceLeader && isEditable ? 6 : 5;
+                const colSpanCount = isVoiceLeader && isEditable ? 7 : 6;
                 return (
                 <>
                 <tr>
@@ -171,18 +172,26 @@ function renderSetlistItemsTable(
                     )}
                   </td>
                   <td>
+                    {item.notes ? (
+                      <span class="text-sm text-secondary">{item.notes}</span>
+                    ) : (
+                      <span class="text-xs text-muted">—</span>
+                    )}
+                  </td>
+                  <td>
                     <div class="flex flex-column gap-1">
-                      {item.notes && <span class="text-sm text-secondary">{item.notes}</span>}
                       {item.arrangement_flow ? (
                         <span class="badge badge-info badge-sm w-fit" title="Secuencia personalizada para este servicio">
-                          Secuencia 1x: {item.arrangement_flow}
+                          1x: {item.arrangement_flow}
                         </span>
                       ) : defaultFlowStr ? (
-                        <span class="text-xs text-secondary">Secuencia: {defaultFlowStr}</span>
-                      ) : null}
+                        <span class="text-xs text-secondary">{defaultFlowStr}</span>
+                      ) : (
+                        <span class="text-xs text-muted">—</span>
+                      )}
                       {isEditable && isVoiceLeader && (
                         <details class="inline-swap-details">
-                          <summary class="inline-swap-trigger">Secuencia</summary>
+                          <summary class="inline-swap-trigger">Editar secuencia</summary>
                           <form
                             action={`/services/${serviceId}/setlist/items/${item.id}/flow`}
                             method="post"
@@ -1816,7 +1825,7 @@ services.get("/:id/setlist", (c) => {
                   </select>
                 </div>
                 <div class="form-group">
-                  <label for="notesInput">Notas de Arreglo</label>
+                  <label for="notesInput">Aclaraciones de Arreglo</label>
                   <input type="text" id="notesInput" name="notes" class="form-control" placeholder="ej. Inicio acústico, subir intensidad en el coro" />
                 </div>
                 <button type="submit" class="btn btn-outline-primary btn-block">Agregar al Repertorio</button>

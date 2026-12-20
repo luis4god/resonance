@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import db from "../db/connection.ts";
 import { Layout } from "../components/Layout.tsx";
 import { requireAuth } from "../middleware/auth.ts";
 import { getServiceWithDetailsById } from "../models/service.ts";
@@ -20,7 +21,49 @@ live.get("/services/:id/live", (c) => {
 
   const user = c.get("user") as User;
   const prefs = getUserPreferences(user.id);
-  const defaultInstrument = roleNameToDiagramInstrument(prefs.primary_role_name);
+
+  // Resolve musician's primary instrument: user preference -> role in this service's band -> user's musical role
+  let resolvedPrimaryRole = prefs.primary_role_name;
+  if (!resolvedPrimaryRole && service.band_id) {
+    const bandRoleRow = db.query(`
+      SELECT r.name
+      FROM band_members bm
+      JOIN roles r ON r.id = bm.role_id
+      WHERE bm.band_id = ? AND bm.user_id = ?
+        AND r.name IN ('Guitar', 'Lead Guitar', 'Bassist', 'Keyboardist', 'Drummer')
+      LIMIT 1
+    `).get(service.band_id, user.id) as { name: string } | null;
+    if (bandRoleRow) resolvedPrimaryRole = bandRoleRow.name;
+  }
+  if (!resolvedPrimaryRole) {
+    const userRoleRow = db.query(`
+      SELECT r.name
+      FROM user_roles ur
+      JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = ?
+        AND r.name IN ('Guitar', 'Lead Guitar', 'Bassist', 'Keyboardist', 'Drummer')
+      LIMIT 1
+    `).get(user.id) as { name: string } | null;
+    if (userRoleRow) resolvedPrimaryRole = userRoleRow.name;
+  }
+
+  const hasExplicitPrimary = Boolean(resolvedPrimaryRole);
+  const defaultInstrument = roleNameToDiagramInstrument(resolvedPrimaryRole);
+  const secondaryInstrument = prefs.secondary_role_name
+    ? roleNameToDiagramInstrument(prefs.secondary_role_name)
+    : null;
+  const showSecondaryToggle = Boolean(
+    hasExplicitPrimary && secondaryInstrument && secondaryInstrument !== defaultInstrument
+  );
+
+  const DIAGRAM_INST_META: Record<string, { icon: string; label: string }> = {
+    guitar: { icon: "🎸", label: "Guitarra" },
+    bass: { icon: "🎸", label: "Bajo" },
+    keyboard: { icon: "🎹", label: "Teclado" },
+    drums: { icon: "🥁", label: "Batería" }
+  };
+  const primaryMeta = DIAGRAM_INST_META[defaultInstrument] || DIAGRAM_INST_META.guitar;
+  const secondaryMeta = secondaryInstrument ? DIAGRAM_INST_META[secondaryInstrument] : null;
   const setlist = getOrCreateSetlist(id, user.id);
   const items = getSetlistItems(setlist.id);
 
@@ -43,21 +86,8 @@ live.get("/services/:id/live", (c) => {
   for (let i = 0; i < items.length - 1; i++) {
     const curr = items[i];
     const next = items[i + 1];
+    if (!curr.transition_engine || curr.transition_engine === "none") continue;
     const analysis = analyzeSetlistTransition(curr, next);
-    if (!curr.transition_engine || curr.transition_engine === "none") {
-      liveTransitionsMap[curr.song_id] = {
-        nextSongId: next.song_id,
-        nextTitle: next.title,
-        nextKey: analysis.to.effectiveKey,
-        engineId: "none",
-        engineName: "Sin puente",
-        icon: "⏸",
-        chords: [],
-        explanation: "Corte limpio o pausa hablada antes de iniciar la siguiente canción.",
-        tempoCue: null
-      };
-      continue;
-    }
     const chosen = analysis.engines.find((e) => e.id === curr.transition_engine);
     if (chosen) {
       liveTransitionsMap[curr.song_id] = {
@@ -90,38 +120,23 @@ live.get("/services/:id/live", (c) => {
 
   return c.html(
     <Layout title={`${isRehearsal ? "Ensayo" : "En Vivo"}: ${service.title}`} user={user}>
-      <div class="live-top-bar mb-4">
+      <div class="live-top-bar live-top-bar-minimal mb-2">
         <div class="live-top-left">
-          <a href={`/services/${id}/setlist`} class="btn btn-outline btn-sm">← Repertorio</a>
-          {isRehearsal && (
-            <span class="badge badge-info">🎸 Modo Ensayo</span>
-          )}
+          <a href={`/services/${id}/setlist`} class="btn btn-outline btn-sm live-compact-btn" title="Volver al Repertorio">
+            ← Repertorio
+          </a>
           <button
             type="button"
             id="live-toggle-setlist"
-            class="btn btn-outline btn-sm live-tablet-only"
+            class="btn btn-outline btn-sm live-tablet-only live-compact-btn"
             aria-pressed="true"
             title="Mostrar u ocultar lista de canciones"
           >
-            📋 Repertorio ({items.length})
+            📋 ({items.length})
           </button>
         </div>
 
         <div class="live-top-right">
-          <button
-            type="button"
-            id="live-users-btn"
-            class="live-status-pill live-users-trigger live-tablet-only"
-            {...({ popovertarget: "live-users-popover" } as any)}
-            aria-label="Ver integrantes conectados"
-          >
-            👥 <span id="live-users-count">0</span>
-          </button>
-
-          <span class="live-status-pill live-wakelock-pill" id="live-wakelock-pill" hidden>
-            ☀️ <span class="live-pill-label">Activa</span>
-          </span>
-
           <div class="live-status-pill" id="live-ws-status" role="status" aria-live="polite">
             <span class="user-status-dot" id="live-ws-dot"></span>
             <span id="live-ws-text">Conectando...</span>
@@ -129,24 +144,53 @@ live.get("/services/:id/live", (c) => {
 
           <button
             type="button"
-            class="theme-toggle-btn live-theme-btn"
-            data-theme-toggle
-            aria-label="Cambiar tema de pantalla"
-            title="Cambiar tema (Oscuro / OLED / Claro)"
+            id="live-session-more-btn"
+            class="btn btn-outline btn-sm live-compact-btn"
+            aria-expanded="false"
+            aria-controls="live-session-drawer"
+            title="Opciones de sala y pantalla"
           >
-            <span data-theme-label>🌙 Oscuro</span>
+            ⚙ Sala
           </button>
 
           <button
             type="button"
             id="live-stage-mode-btn"
-            class="btn btn-outline btn-sm live-stage-btn"
+            class="btn btn-outline btn-sm live-stage-btn live-compact-btn"
             aria-pressed="false"
             title="Activar modo escenario a pantalla completa"
           >
-            <span id="live-stage-mode-label">⛶ Escenario</span>
+            <span id="live-stage-mode-label">⛶</span>
           </button>
         </div>
+      </div>
+
+      {/* Collapsible Session Info & Theme Drawer (hidden by default) */}
+      <div id="live-session-drawer" class="live-session-drawer mb-2" hidden>
+        {isRehearsal && (
+          <span class="badge badge-info">🎸 Modo Ensayo</span>
+        )}
+        <button
+          type="button"
+          id="live-users-btn"
+          class="live-status-pill live-users-trigger live-tablet-only"
+          {...({ popovertarget: "live-users-popover" } as any)}
+          aria-label="Ver integrantes conectados"
+        >
+          👥 <span id="live-users-count">0</span>
+        </button>
+        <span class="live-status-pill live-wakelock-pill" id="live-wakelock-pill" hidden>
+          ☀️ <span class="live-pill-label">Activa</span>
+        </span>
+        <button
+          type="button"
+          class="theme-toggle-btn live-theme-btn"
+          data-theme-toggle
+          aria-label="Cambiar tema de pantalla"
+          title="Cambiar tema (Oscuro / OLED / Claro)"
+        >
+          <span data-theme-label>🌙 Oscuro</span>
+        </button>
       </div>
 
       {/* Connected Users Popover (Tablet & Desktop) */}
@@ -271,13 +315,26 @@ live.get("/services/:id/live", (c) => {
 
         {/* Main Panel: Chord Sheet display */}
         <section class="live-chord-sheet-container card" data-panel="sheet">
-          <div class="card-header live-sheet-header">
-            <div class="live-song-heading">
-              <h2 id="current-song-title">Selecciona una Canción</h2>
-              <div id="current-song-meta"></div>
+          <div class="card-header live-sheet-header live-sheet-header-minimal">
+            <div class="live-sheet-topbar">
+              <div class="live-song-heading">
+                <h2 id="current-song-title">Selecciona una Canción</h2>
+                <span id="live-header-key-pill" class="badge badge-primary badge-sm font-mono" hidden></span>
+                <div id="current-song-meta"></div>
+              </div>
+              <button
+                type="button"
+                id="live-controls-toggle"
+                class="btn btn-outline btn-sm live-compact-btn"
+                aria-expanded="false"
+                aria-controls="live-stage-controls"
+                title="Mostrar u ocultar controles de lectura, tono y diagramas"
+              >
+                🎛 Ajustes
+              </button>
             </div>
 
-            <div class="live-stage-controls">
+            <div class="live-stage-controls" id="live-stage-controls" hidden>
               {/* Reading & local role-based view controls */}
               <div class="live-reading-controls" role="group" aria-label="Controles de lectura">
                 <button type="button" id="live-font-dec" class="live-ctrl-btn" aria-label="Reducir tamaño de letra" title="Reducir tamaño de letra">
@@ -327,16 +384,16 @@ live.get("/services/:id/live", (c) => {
                 >
                   1-4-5
                 </button>
-                <button
-                  type="button"
-                  id="live-diagrams-toggle"
-                  class="live-ctrl-btn"
-                  aria-pressed="false"
-                  aria-controls="live-diagrams-panel"
-                  title="Mostrar u ocultar gráficos de acordes por instrumento"
-                >
-                  📊 Diagramas
-                </button>
+                  <button
+                    type="button"
+                    id="live-diagrams-toggle"
+                    class="live-ctrl-btn"
+                    aria-pressed="false"
+                    aria-controls="live-diagrams-panel"
+                    title={`Mostrar u ocultar diagramas de ${primaryMeta.label}`}
+                  >
+                    {primaryMeta.icon} Diagramas
+                  </button>
                 <select
                   id="live-capo-select"
                   class="live-capo-select"
@@ -392,13 +449,37 @@ live.get("/services/:id/live", (c) => {
             </div>
           </div>
 
-          {/* Collapsible Instrument Chord Diagrams Strip */}
+          {/* Collapsible Instrument Chord Diagrams Strip (focused on musician's primary instrument) */}
           <div class="live-diagrams-panel" id="live-diagrams-panel" hidden>
             <div class="live-diagrams-toolbar" role="tablist" aria-label="Instrumento para diagramas">
-              <button type="button" class="diagram-inst-btn" data-diagram-inst="guitar">🎸 Guitarra</button>
-              <button type="button" class="diagram-inst-btn" data-diagram-inst="bass">🎸 Bajo</button>
-              <button type="button" class="diagram-inst-btn" data-diagram-inst="keyboard">🎹 Teclado</button>
-              <button type="button" class="diagram-inst-btn" data-diagram-inst="drums">🥁 Batería</button>
+              {hasExplicitPrimary ? (
+                <>
+                  <button
+                    type="button"
+                    class="diagram-inst-btn is-active"
+                    data-diagram-inst={defaultInstrument}
+                  >
+                    {primaryMeta.icon} {primaryMeta.label} ★
+                  </button>
+                  {showSecondaryToggle && secondaryMeta && secondaryInstrument && (
+                    <button
+                      type="button"
+                      class="diagram-inst-btn"
+                      data-diagram-inst={secondaryInstrument}
+                      title="Cambiar a tu instrumento secundario"
+                    >
+                      {secondaryMeta.icon} {secondaryMeta.label} 2°
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button type="button" class="diagram-inst-btn" data-diagram-inst="guitar">🎸 Guitarra</button>
+                  <button type="button" class="diagram-inst-btn" data-diagram-inst="bass">🎸 Bajo</button>
+                  <button type="button" class="diagram-inst-btn" data-diagram-inst="keyboard">🎹 Teclado</button>
+                  <button type="button" class="diagram-inst-btn" data-diagram-inst="drums">🥁 Batería</button>
+                </>
+              )}
             </div>
             <div id="live-diagrams-content" class="live-diagrams-content">
               <p class="text-secondary text-sm">Selecciona una canción para ver los diagramas.</p>
@@ -424,26 +505,28 @@ live.get("/services/:id/live", (c) => {
             )}
           </div>
 
-          <div class="card-body live-sheet-body" id="live-chord-sheet">
-            <div class="text-secondary text-center py-12">
-              {isVoiceLeader ? (
-                <div>
-                  <p>Selecciona una canción del repertorio para comenzar el servicio en vivo.</p>
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm mt-4 live-open-setlist-btn"
-                  >
-                    Abrir Repertorio
-                  </button>
-                </div>
-              ) : (
-                <p>Esperando a que el Voz Líder seleccione una canción...</p>
-              )}
+          <div class="card-body live-sheet-body" id="live-chord-sheet-scroll">
+            <div id="live-chord-sheet">
+              <div class="text-secondary text-center py-12">
+                {isVoiceLeader ? (
+                  <div>
+                    <p>Selecciona una canción del repertorio para comenzar el servicio en vivo.</p>
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm mt-4 live-open-setlist-btn"
+                    >
+                      Abrir Repertorio
+                    </button>
+                  </div>
+                ) : (
+                  <p>Esperando a que el Voz Líder seleccione una canción...</p>
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Chosen Harmony Transition Bridge Banner (shown at bottom of song when configured) */}
-          <div id="live-transition-banner" class="live-transition-banner" hidden></div>
+            {/* Chosen Harmony Transition Bridge Banner (only shown if a musical bridge exists, inside scrollable sheet) */}
+            <div id="live-transition-banner" class="live-transition-banner" hidden></div>
+          </div>
 
           {/* Voice Leader Prev/Next Song Bar */}
           {isVoiceLeader && items.length > 0 && (
@@ -581,7 +664,7 @@ live.get("/services/:id/live", (c) => {
               stageBtn.classList.toggle('btn-outline', !active);
             }
             if (stageLabel) {
-              stageLabel.textContent = active ? '✕ Salir' : '⛶ Escenario';
+              stageLabel.textContent = active ? '✕' : '⛶';
             }
             // In stage mode, collapse setlist on tablets so chords get full screen
             if (active && window.innerWidth >= 768 && window.innerWidth < 1280) {
@@ -1198,6 +1281,8 @@ live.get("/services/:id/live", (c) => {
                 applySectionHighlight(currentSectionIndex);
               } else if (scrollToTop) {
                 sheetEl.scrollTop = 0;
+                const sheetScrollEl = document.getElementById('live-chord-sheet-scroll');
+                if (sheetScrollEl) sheetScrollEl.scrollTop = 0;
                 if (window.scrollY > 0) {
                   const sheetCard = document.querySelector('.live-chord-sheet-container');
                   if (sheetCard && window.innerWidth < 768) {
@@ -1469,6 +1554,15 @@ live.get("/services/:id/live", (c) => {
                 activeChordPro = data.chordpro;
                 activeSongFlow = data.flow || '';
                 activeSongKey = data.key || data.originalKey || '';
+                const headerKeyPill = document.getElementById('live-header-key-pill');
+                if (headerKeyPill) {
+                  if (activeSongKey) {
+                    headerKeyPill.textContent = activeSongKey;
+                    headerKeyPill.hidden = false;
+                  } else {
+                    headerKeyPill.hidden = true;
+                  }
+                }
                 currentSectionIndex = typeof data.currentSectionIndex === 'number' ? data.currentSectionIndex : null;
                 renderActiveSong(isNewSong);
                 renderLiveTransitionBanner(data.songId);
@@ -1491,6 +1585,31 @@ live.get("/services/:id/live", (c) => {
             });
           }
 
+          // Collapsible minimalist controls & session drawer
+          const liveControlsBtn = document.getElementById('live-controls-toggle');
+          const liveControlsDrawer = document.getElementById('live-stage-controls');
+          if (liveControlsBtn && liveControlsDrawer) {
+            liveControlsBtn.addEventListener('click', () => {
+              const willOpen = liveControlsDrawer.hidden;
+              liveControlsDrawer.hidden = !willOpen;
+              liveControlsBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+              liveControlsBtn.classList.toggle('btn-primary', willOpen);
+              liveControlsBtn.classList.toggle('btn-outline', !willOpen);
+            });
+          }
+
+          const liveSessionMoreBtn = document.getElementById('live-session-more-btn');
+          const liveSessionDrawer = document.getElementById('live-session-drawer');
+          if (liveSessionMoreBtn && liveSessionDrawer) {
+            liveSessionMoreBtn.addEventListener('click', () => {
+              const willOpen = liveSessionDrawer.hidden;
+              liveSessionDrawer.hidden = !willOpen;
+              liveSessionMoreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+              liveSessionMoreBtn.classList.toggle('btn-primary', willOpen);
+              liveSessionMoreBtn.classList.toggle('btn-outline', !willOpen);
+            });
+          }
+
           function renderLiveTransitionBanner(songId) {
             const banner = document.getElementById('live-transition-banner');
             const dataEl = document.getElementById('live-transitions-data');
@@ -1498,21 +1617,10 @@ live.get("/services/:id/live", (c) => {
             let map = {};
             try { map = JSON.parse(dataEl.textContent || '{}'); } catch (_) {}
             const tr = map[String(songId)];
-            if (!tr) {
+            if (!tr || tr.engineId === 'none') {
               banner.hidden = true;
               banner.innerHTML = '';
               banner.classList.remove('is-none');
-              return;
-            }
-            if (tr.engineId === 'none') {
-              banner.classList.add('is-none');
-              banner.innerHTML =
-                '<div class="live-transition-header">' +
-                  '<div class="live-transition-title">⏸ Sin puente antes de: <strong>' + tr.nextTitle + '</strong> <span class="badge badge-primary badge-sm">' + tr.nextKey + '</span></div>' +
-                  '<span class="live-transition-engine is-none">⏸ Corte / Pausa</span>' +
-                '</div>' +
-                '<p class="live-transition-desc">' + tr.explanation + '</p>';
-              banner.hidden = false;
               return;
             }
             banner.classList.remove('is-none');

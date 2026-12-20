@@ -214,8 +214,8 @@ function renderTonnetzSvg(
     const pts = isMajor
       ? `${cx},14 ${cx - 28},64 ${cx + 28},64`
       : `${cx - 28},20 ${cx + 28},20 ${cx},70`;
-    const fill = isEnd ? "rgba(245, 158, 11, 0.22)" : "rgba(56, 189, 248, 0.22)";
-    const stroke = isEnd ? "#f59e0b" : "#38bdf8";
+    const fill = isEnd ? "rgba(245, 158, 11, 0.18)" : "rgba(14, 165, 233, 0.18)";
+    const stroke = isEnd ? "var(--accent-primary)" : "var(--info)";
     const label = i === 0 ? startLabel : steps[i - 1]?.to || formatTriad(t, useFlats);
     const notes = triadNotes(t).map((n) => noteName(n, useFlats));
 
@@ -224,22 +224,22 @@ function renderTonnetzSvg(
       const nx = 50 + (i + 1) * 84;
       const mx = (cx + nx) / 2;
       parts.push(
-        `<line x1="${cx + 26}" y1="42" x2="${nx - 26}" y2="42" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 2" />`
+        `<line x1="${cx + 26}" y1="42" x2="${nx - 26}" y2="42" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="3 2" />`
       );
       parts.push(
-        `<rect x="${mx - 11}" y="29" width="22" height="18" rx="5" fill="#1e293b" stroke="#64748b" stroke-width="1" />`
+        `<rect x="${mx - 11}" y="29" width="22" height="18" rx="5" fill="var(--bg-input)" stroke="var(--border-color)" stroke-width="1" />`
       );
       parts.push(
-        `<text x="${mx}" y="42" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">${steps[i].op}</text>`
+        `<text x="${mx}" y="42" text-anchor="middle" fill="var(--accent-primary)" font-size="11" font-weight="700">${steps[i].op}</text>`
       );
     }
 
     parts.push(`<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="1.8" />`);
     parts.push(
-      `<text x="${cx}" y="${isMajor ? 50 : 42}" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">${label}</text>`
+      `<text x="${cx}" y="${isMajor ? 50 : 42}" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">${label}</text>`
     );
     parts.push(
-      `<text x="${cx}" y="82" text-anchor="middle" fill="#94a3b8" font-size="9">${notes.join("-")}</text>`
+      `<text x="${cx}" y="82" text-anchor="middle" fill="var(--text-secondary)" font-size="9">${notes.join("-")}</text>`
     );
   }
 

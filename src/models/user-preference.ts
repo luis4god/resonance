@@ -194,7 +194,33 @@ export function updateUserPreferences(
       $capo: live_capo
     });
 
-    // Keep global user_roles in sync with chosen primary & secondary instruments
+    // Keep global user_roles in sync with chosen primary & secondary instruments:
+    // Remove replaced instrumental roles if they are no longer primary or secondary
+    const INSTRUMENT_ROLE_NAMES = new Set(["Guitar", "Lead Guitar", "Bassist", "Keyboardist", "Drummer"]);
+    const staleRoleIds: number[] = [];
+    if (
+      patch.primary_role_id !== undefined &&
+      current.primary_role_id !== null &&
+      current.primary_role_id !== primary_role_id &&
+      current.primary_role_id !== secondary_role_id
+    ) {
+      staleRoleIds.push(current.primary_role_id);
+    }
+    if (
+      patch.secondary_role_id !== undefined &&
+      current.secondary_role_id !== null &&
+      current.secondary_role_id !== primary_role_id &&
+      current.secondary_role_id !== secondary_role_id
+    ) {
+      staleRoleIds.push(current.secondary_role_id);
+    }
+    for (const oldId of staleRoleIds) {
+      const oldRole = db.query("SELECT name FROM roles WHERE id = ?").get(oldId) as { name: string } | null;
+      if (oldRole && INSTRUMENT_ROLE_NAMES.has(oldRole.name)) {
+        db.prepare("DELETE FROM user_roles WHERE user_id = ? AND role_id = ?").run(userId, oldId);
+      }
+    }
+
     if (primary_role_id !== null) {
       db.prepare("INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)").run(
         userId,
