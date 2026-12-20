@@ -42,8 +42,7 @@ auth.get("/login", (c) => {
             <button type="submit" class="btn btn-primary btn-block">Iniciar Sesión</button>
           </form>
           <div class="auth-footer">
-            <p>Credenciales de prueba: <strong>john</strong> / <strong>password</strong> (Voz Líder)</p>
-            <p>O <strong>admin</strong> / <strong>password</strong> (Administrador)</p>
+            <p>ICEM · Ministerio de Alabanza</p>
           </div>
         </div>
       </div>

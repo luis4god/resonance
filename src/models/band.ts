@@ -62,6 +62,30 @@ export function addMemberToBand(bandId: number, userId: number, roleName: string
   `).run(bandId, userId, role.id);
 }
 
+export function updateMemberRoleInBand(
+  bandId: number,
+  userId: number,
+  oldRoleName: string,
+  newRoleName: string
+): void {
+  const oldRole = db.query("SELECT id FROM roles WHERE name = ?").get(oldRoleName) as { id: number } | null;
+  const newRole = db.query("SELECT id FROM roles WHERE name = ?").get(newRoleName) as { id: number } | null;
+  if (!newRole) throw new Error(`El rol ${newRoleName} no existe.`);
+
+  db.transaction(() => {
+    if (oldRole) {
+      db.prepare(`
+        DELETE FROM band_members
+        WHERE band_id = ? AND user_id = ? AND role_id = ?
+      `).run(bandId, userId, oldRole.id);
+    }
+    db.prepare(`
+      INSERT OR IGNORE INTO band_members (band_id, user_id, role_id)
+      VALUES (?, ?, ?)
+    `).run(bandId, userId, newRole.id);
+  })();
+}
+
 export function removeMemberFromBand(bandId: number, userId: number, roleName?: string): void {
   if (roleName) {
     const role = db.query("SELECT id FROM roles WHERE name = ?").get(roleName) as { id: number } | null;

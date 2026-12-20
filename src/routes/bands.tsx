@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { Layout } from "../components/Layout.tsx";
 import { requireAuth } from "../middleware/auth.ts";
-import { getAllBands, getBandById, createBand, getBandMembers, addMemberToBand, removeMemberFromBand, setBandInRotation } from "../models/band.ts";
+import { getAllBands, getBandById, createBand, getBandMembers, addMemberToBand, updateMemberRoleInBand, removeMemberFromBand, setBandInRotation } from "../models/band.ts";
 import { getAllUsers } from "../models/user.ts";
+import { getAllUserInstrumentsMap } from "../models/user-preference.ts";
 import type { User } from "../models/user.ts";
 import { translateMusicalRole } from "../utils/i18n-es.ts";
 
@@ -24,6 +25,7 @@ const BAND_ROLES = [
 // Helper to render bands list
 function renderBandsGrid(isAdmin: boolean = false) {
   const bandList = getAllBands();
+  const instrumentsMap = getAllUserInstrumentsMap();
   return (
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="bands-grid">
       {bandList.map((b) => {
@@ -56,11 +58,21 @@ function renderBandsGrid(isAdmin: boolean = false) {
             <div class="card-body">
               <p class="text-sm font-semibold mb-2">Músicos ({members.length}):</p>
               <div class="flex flex-wrap gap-1">
-                {members.map((m) => (
-                  <span class="badge badge-outline badge-sm">
-                    {m.display_name} ({translateMusicalRole(m.role_name)})
-                  </span>
-                ))}
+                {members.map((m) => {
+                  const inst = instrumentsMap.get(m.user_id);
+                  const extras: string[] = [];
+                  if (inst?.primary && inst.primary !== m.role_name) {
+                    extras.push(`★ ${translateMusicalRole(inst.primary)}`);
+                  }
+                  if (inst?.secondary && inst.secondary !== m.role_name) {
+                    extras.push(`2° ${translateMusicalRole(inst.secondary)}`);
+                  }
+                  return (
+                    <span class="badge badge-outline badge-sm">
+                      {m.display_name} ({translateMusicalRole(m.role_name)}{extras.length ? ` · ${extras.join(" · ")}` : ""})
+                    </span>
+                  );
+                })}
                 {members.length === 0 && <span class="text-secondary text-xs">Aún no hay miembros asignados</span>}
               </div>
             </div>
@@ -163,6 +175,7 @@ bands.get("/:id", (c) => {
   const isAdmin = user.system_role === "admin";
   const members = getBandMembers(id);
   const usersList = getAllUsers();
+  const instrumentsMap = getAllUserInstrumentsMap();
 
   return c.html(
     <Layout title={`Gestionar ${band.name}`} user={user}>
@@ -197,19 +210,58 @@ bands.get("/:id", (c) => {
                         <div class="text-secondary text-sm">@{m.username}</div>
                       </th>
                       <td>
-                        <span class="badge badge-outline">{translateMusicalRole(m.role_name)}</span>
+                        <div class="flex flex-wrap gap-1">
+                          <span class="badge badge-outline">{translateMusicalRole(m.role_name)}</span>
+                          {(() => {
+                            const inst = instrumentsMap.get(m.user_id);
+                            return (
+                              <>
+                                {inst?.primary && inst.primary !== m.role_name && (
+                                  <span class="badge badge-primary badge-sm" title="Instrumento Principal">
+                                    ★ {translateMusicalRole(inst.primary)}
+                                  </span>
+                                )}
+                                {inst?.secondary && inst.secondary !== m.role_name && (
+                                  <span class="badge badge-info badge-sm" title="Instrumento Secundario">
+                                    2° {translateMusicalRole(inst.secondary)}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
                       </td>
                       {isAdmin && (
                         <td>
-                          <button
-                            class="btn btn-danger btn-sm"
-                            hx-delete={`/bands/${id}/members/${m.user_id}`}
-                            hx-vals={`{"role": "${m.role_name}"}`}
-                            hx-target="closest tr"
-                            hx-swap="outerHTML"
-                          >
-                            Quitar
-                          </button>
+                          <div class="flex flex-column gap-1">
+                            <details class="inline-swap-details">
+                              <summary class="inline-swap-trigger">Cambiar rol</summary>
+                              <form
+                                action={`/bands/${id}/members/${m.user_id}/role`}
+                                method="post"
+                                class="inline-swap-form"
+                              >
+                                <input type="hidden" name="oldRole" value={m.role_name} />
+                                <select name="newRole" required class="form-control inline-swap-select">
+                                  {BAND_ROLES.map((role) => (
+                                    <option value={role} selected={role === m.role_name}>
+                                      {translateMusicalRole(role)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button type="submit" class="btn btn-primary btn-sm">Guardar Rol</button>
+                              </form>
+                            </details>
+                            <button
+                              class="btn btn-danger btn-sm w-fit"
+                              hx-delete={`/bands/${id}/members/${m.user_id}`}
+                              hx-vals={`{"role": "${m.role_name}"}`}
+                              hx-target="closest tr"
+                              hx-swap="outerHTML"
+                            >
+                              Quitar
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -275,6 +327,24 @@ bands.post("/:id/members", async (c) => {
 
   try {
     addMemberToBand(id, userId, roleName);
+    return c.redirect(`/bands/${id}`);
+  } catch (error: any) {
+    return c.text(`Error: ${error.message}`, 400);
+  }
+});
+
+bands.post("/:id/members/:userId/role", async (c) => {
+  const id = Number(c.req.param("id"));
+  const userId = Number(c.req.param("userId"));
+  const user = c.get("user") as User;
+  if (user.system_role !== "admin") return c.text("No autorizado", 403);
+
+  const body = await c.req.parseBody();
+  const oldRole = (body.oldRole as string) || "";
+  const newRole = (body.newRole as string) || "";
+
+  try {
+    updateMemberRoleInBand(id, userId, oldRole, newRole);
     return c.redirect(`/bands/${id}`);
   } catch (error: any) {
     return c.text(`Error: ${error.message}`, 400);

@@ -14,6 +14,7 @@ import liveRouter from "./routes/live.tsx";
 import projectionRouter from "./routes/projection.tsx";
 import preferencesRouter from "./routes/preferences.ts";
 import profileRouter from "./routes/profile.tsx";
+import analyticsRouter from "./routes/analytics.tsx";
 
 // Import WebSocket handler
 import { liveWebSocketHandler } from "./services/live-sync.ts";
@@ -37,6 +38,7 @@ app.route("/", liveRouter);
 app.route("/", projectionRouter);
 app.route("/api/preferences", preferencesRouter);
 app.route("/profile", profileRouter);
+app.route("/analytics", analyticsRouter);
 
 // Mount WebSockets
 app.get("/ws", liveWebSocketHandler);

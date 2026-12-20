@@ -61,6 +61,7 @@ export function createUser(data: {
 }
 
 export function updateUser(id: number, data: {
+  username?: string;
   displayName?: string;
   email?: string;
   systemRole?: "admin" | "musician";
@@ -69,9 +70,15 @@ export function updateUser(id: number, data: {
   const sets: string[] = ["updated_at = datetime('now')"];
   const params: Record<string, any> = { $id: id };
 
+  if (data.username !== undefined) {
+    const cleanUser = data.username.trim().replace(/^@+/, "");
+    if (!cleanUser) throw new Error("El nombre de usuario no puede estar vacío.");
+    sets.push("username = $username");
+    params["$username"] = cleanUser;
+  }
   if (data.displayName !== undefined) {
     sets.push("display_name = $displayName");
-    params["$displayName"] = data.displayName;
+    params["$displayName"] = data.displayName.trim();
   }
   if (data.email !== undefined) {
     sets.push("email = $email");
@@ -118,6 +125,18 @@ export function assignRoleToUser(userId: number, roleName: string): void {
     INSERT OR IGNORE INTO user_roles (user_id, role_id)
     VALUES (?, ?)
   `).run(userId, role.id);
+}
+
+export function setUserRoles(userId: number, roleNames: string[]): void {
+  db.transaction(() => {
+    db.prepare("DELETE FROM user_roles WHERE user_id = ?").run(userId);
+    for (const roleName of roleNames) {
+      const role = db.query("SELECT id FROM roles WHERE name = ?").get(roleName) as { id: number } | null;
+      if (role) {
+        db.prepare("INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)").run(userId, role.id);
+      }
+    }
+  })();
 }
 
 export function removeRoleFromUser(userId: number, roleName: string): void {

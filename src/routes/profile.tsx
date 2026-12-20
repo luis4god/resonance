@@ -7,7 +7,7 @@ import {
   updateUserPreferences
 } from "../models/user-preference.ts";
 import { translateMusicalRole, translateSystemRole } from "../utils/i18n-es.ts";
-import type { User } from "../models/user.ts";
+import { getUserByUsername, updateUser, type User } from "../models/user.ts";
 
 const profile = new Hono();
 
@@ -21,12 +21,24 @@ profile.get("/", (c) => {
   const prefs = getUserPreferences(user.id);
   const roles = getAllMusicalRoles();
   const saved = c.req.query("saved") === "1";
+  const pwSaved = c.req.query("pwSaved") === "1";
+  const pwError = c.req.query("pwError") || "";
 
   return c.html(
     <Layout title="Mi Perfil y Preferencias" user={user}>
       {saved && (
         <div class="alert alert-success mb-6">
           ✅ Tus instrumentos y preferencias de vista se guardaron correctamente.
+        </div>
+      )}
+      {pwSaved && (
+        <div class="alert alert-success mb-6">
+          🔒 Tu contraseña se actualizó correctamente.
+        </div>
+      )}
+      {pwError && (
+        <div class="alert alert-danger mb-6">
+          ⚠️ {pwError}
         </div>
       )}
 
@@ -160,6 +172,60 @@ profile.get("/", (c) => {
             </form>
           </div>
         </div>
+
+        {/* Change Password Card */}
+        <div class="card" id="cambiar-contrasena">
+          <div class="card-header">
+            <h2>🔒 Cambiar Contraseña</h2>
+          </div>
+          <div class="card-body">
+            <form action="/profile/password" method="post" class="form">
+              <div class="form-group">
+                <label for="currentPassword">Contraseña Actual</label>
+                <input
+                  type="password"
+                  id="currentPassword"
+                  name="currentPassword"
+                  required
+                  autocomplete="current-password"
+                  class="form-control"
+                  placeholder="••••••••"
+                />
+              </div>
+              <div class="grid grid-cols-2 gap-4">
+                <div class="form-group">
+                  <label for="newPassword">Nueva Contraseña</label>
+                  <input
+                    type="password"
+                    id="newPassword"
+                    name="newPassword"
+                    required
+                    minlength={6}
+                    autocomplete="new-password"
+                    class="form-control"
+                    placeholder="Mínimo 6 caracteres"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="confirmPassword">Confirmar Nueva Contraseña</label>
+                  <input
+                    type="password"
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    required
+                    minlength={6}
+                    autocomplete="new-password"
+                    class="form-control"
+                    placeholder="Repite la nueva contraseña"
+                  />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-outline-primary btn-block">
+                Actualizar Contraseña
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </Layout>
   );
@@ -183,6 +249,39 @@ profile.post("/", async (c) => {
   });
 
   return c.redirect("/profile?saved=1");
+});
+
+profile.post("/password", async (c) => {
+  const user = c.get("user") as User;
+  const body = await c.req.parseBody();
+  const currentPassword = (body.currentPassword as string) || "";
+  const newPassword = (body.newPassword as string) || "";
+  const confirmPassword = (body.confirmPassword as string) || "";
+
+  if (!currentPassword || !newPassword) {
+    return c.redirect("/profile?pwError=" + encodeURIComponent("Completa todos los campos de contraseña."));
+  }
+  if (newPassword.length < 6) {
+    return c.redirect("/profile?pwError=" + encodeURIComponent("La nueva contraseña debe tener al menos 6 caracteres."));
+  }
+  if (newPassword !== confirmPassword) {
+    return c.redirect("/profile?pwError=" + encodeURIComponent("La nueva contraseña y su confirmación no coinciden."));
+  }
+
+  const dbUser = getUserByUsername(user.username);
+  if (!dbUser) {
+    return c.redirect("/profile?pwError=" + encodeURIComponent("Usuario no encontrado."));
+  }
+
+  const isCurrentValid = await Bun.password.verify(currentPassword, dbUser.password_hash);
+  if (!isCurrentValid) {
+    return c.redirect("/profile?pwError=" + encodeURIComponent("La contraseña actual es incorrecta."));
+  }
+
+  const passwordHash = await Bun.password.hash(newPassword);
+  updateUser(user.id, { passwordHash });
+
+  return c.redirect("/profile?pwSaved=1");
 });
 
 export default profile;

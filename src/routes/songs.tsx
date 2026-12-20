@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Layout } from "../components/Layout.tsx";
 import { requireAuth } from "../middleware/auth.ts";
-import { getAllSongs, getSongById, createSong, updateSong, searchSongs } from "../models/song.ts";
+import { getAllSongs, getSongById, createSong, updateSong, deleteSong, searchSongs } from "../models/song.ts";
 import { renderMusicianHTML, parseChordPro, getNoteIndex, getTransposedNote } from "../services/chordpro.ts";
 import { renderInstrumentDiagramsHTML, type DiagramInstrument } from "../services/chord-diagrams.ts";
 import {
@@ -335,6 +335,15 @@ songs.get("/:id", (c) => {
         <a href="/songs" class="btn btn-outline btn-sm">← Volver a Canciones</a>
         <div class="btn-group">
           <a href={`/songs/${id}/edit`} class="btn btn-primary btn-sm">Editar Canción</a>
+          {user.system_role === "admin" && (
+            <form
+              action={`/songs/${id}/delete`}
+              method="post"
+              onsubmit={`return confirm('¿Seguro que deseas eliminar "${song.title.replace(/'/g, "\\'")}" de la biblioteca?');`}
+            >
+              <button type="submit" class="btn btn-danger btn-sm">Eliminar Canción</button>
+            </form>
+          )}
         </div>
       </div>
 
@@ -624,6 +633,26 @@ songs.post("/:id", async (c) => {
   } catch (error: any) {
     return c.text(`Error: ${error.message}`, 400);
   }
+});
+
+songs.post("/:id/delete", (c) => {
+  const user = c.get("user") as User;
+  if (user.system_role !== "admin") {
+    return c.text("Solo los administradores pueden eliminar canciones.", 403);
+  }
+  const id = Number(c.req.param("id"));
+  deleteSong(id);
+  return c.redirect("/songs");
+});
+
+songs.delete("/:id", (c) => {
+  const user = c.get("user") as User;
+  if (user.system_role !== "admin") {
+    return c.text("Solo los administradores pueden eliminar canciones.", 403);
+  }
+  const id = Number(c.req.param("id"));
+  deleteSong(id);
+  return c.text("");
 });
 
 export default songs;

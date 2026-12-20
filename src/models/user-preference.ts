@@ -207,6 +207,41 @@ export function updateUserPreferences(
         secondary_role_id
       );
     }
+
+    // Sync primary instrument to band_members for non-Voice-Leader band roles
+    // (preserves Voice Leader permissions while updating the musician's band instrument)
+    if (patch.primary_role_id !== undefined && primary_role_id !== null) {
+      const targetRole = db
+        .query("SELECT id, name FROM roles WHERE id = ?")
+        .get(primary_role_id) as { id: number; name: string } | null;
+
+      const NON_BAND_ROLES = new Set(["Sound Leader", "Multimedia Support"]);
+      if (targetRole && !NON_BAND_ROLES.has(targetRole.name) && targetRole.name !== "Voice Leader") {
+        const existingBandRows = db
+          .query(`
+            SELECT bm.band_id, bm.role_id, r.name AS role_name
+            FROM band_members bm
+            JOIN roles r ON r.id = bm.role_id
+            WHERE bm.user_id = ? AND r.name != 'Voice Leader'
+          `)
+          .all(userId) as { band_id: number; role_id: number; role_name: string }[];
+
+        for (const row of existingBandRows) {
+          if (row.role_id !== primary_role_id) {
+            db.prepare("DELETE FROM band_members WHERE band_id = ? AND user_id = ? AND role_id = ?").run(
+              row.band_id,
+              userId,
+              row.role_id
+            );
+            db.prepare("INSERT OR IGNORE INTO band_members (band_id, user_id, role_id) VALUES (?, ?, ?)").run(
+              row.band_id,
+              userId,
+              primary_role_id
+            );
+          }
+        }
+      }
+    }
   })();
 
   return getUserPreferences(userId);
