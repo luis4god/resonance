@@ -39,12 +39,20 @@ const NavLinks: FC<{ isAdmin: boolean }> = ({ isAdmin }) => (
       </a>
     </li>
     {isAdmin && (
-      <li>
-        <a href="/users" class="nav-link">
-          <span class="nav-icon" aria-hidden="true">👥</span>
-          <span class="nav-text">Usuarios</span>
-        </a>
-      </li>
+      <>
+        <li>
+          <a href="/users" class="nav-link">
+            <span class="nav-icon" aria-hidden="true">👥</span>
+            <span class="nav-text">Usuarios</span>
+          </a>
+        </li>
+        <li>
+          <a href="/backup" class="nav-link">
+            <span class="nav-icon" aria-hidden="true">💾</span>
+            <span class="nav-text">Respaldo DB</span>
+          </a>
+        </li>
+      </>
     )}
     <li>
       <a href="/profile" class="nav-link">

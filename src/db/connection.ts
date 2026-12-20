@@ -3,14 +3,36 @@ import { join } from "path";
 
 const dbPath = join(import.meta.dir, "../../../resonance.db");
 
-// Initialize Bun SQLite Database
-const db = new Database(dbPath, { create: true });
+function openDatabase(): Database {
+  const instance = new Database(dbPath, { create: true });
+  instance.run("PRAGMA journal_mode = WAL;");
+  instance.run("PRAGMA foreign_keys = ON;");
+  return instance;
+}
 
-// Enable WAL mode for better concurrency and write efficiency
-db.run("PRAGMA journal_mode = WAL;");
+let activeDb: Database = openDatabase();
 
-// Enforce foreign key constraints
-db.run("PRAGMA foreign_keys = ON;");
+export function closeDatabase(): void {
+  try {
+    activeDb.run("PRAGMA wal_checkpoint(TRUNCATE);");
+  } catch {
+    // Ignore if already closed
+  }
+  activeDb.close(false);
+}
+
+export function reloadDatabase(): Database {
+  activeDb = openDatabase();
+  return activeDb;
+}
+
+// Proxy delegates all operations to the currently active Database instance so DB imports can hot-swap safely.
+const db = new Proxy({} as Database, {
+  get(_target, prop) {
+    const value = (activeDb as any)[prop];
+    return typeof value === "function" ? value.bind(activeDb) : value;
+  }
+});
 
 export default db;
 export { dbPath };
