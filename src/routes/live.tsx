@@ -6,6 +6,7 @@ import { getVoiceLeaderOfBand } from "../models/band.ts";
 import { getOrCreateSetlist, getSetlistItems, resolveEffectiveKey } from "../models/setlist.ts";
 import { getUserPreferences } from "../models/user-preference.ts";
 import { roleNameToDiagramInstrument } from "../services/chord-diagrams.ts";
+import { analyzeSetlistTransition } from "../services/harmony-generators.ts";
 import type { User } from "../models/user.ts";
 
 const live = new Hono();
@@ -22,6 +23,58 @@ live.get("/services/:id/live", (c) => {
   const defaultInstrument = roleNameToDiagramInstrument(prefs.primary_role_name);
   const setlist = getOrCreateSetlist(id, user.id);
   const items = getSetlistItems(setlist.id);
+
+  // Build map of chosen transition bridges for Live / Rehearsal view
+  const liveTransitionsMap: Record<
+    number,
+    {
+      nextSongId: number;
+      nextTitle: string;
+      nextKey: string;
+      engineId: string;
+      engineName: string;
+      icon: string;
+      chords: string[];
+      explanation: string;
+      tempoCue: string | null;
+      tonnetzSvg?: string;
+    }
+  > = {};
+  for (let i = 0; i < items.length - 1; i++) {
+    const curr = items[i];
+    const next = items[i + 1];
+    if (!curr.transition_engine) continue;
+    const analysis = analyzeSetlistTransition(curr, next);
+    if (curr.transition_engine === "none") {
+      liveTransitionsMap[curr.song_id] = {
+        nextSongId: next.song_id,
+        nextTitle: next.title,
+        nextKey: analysis.to.effectiveKey,
+        engineId: "none",
+        engineName: "Sin puente",
+        icon: "⏸",
+        chords: [],
+        explanation: "Corte limpio o pausa hablada antes de iniciar la siguiente canción.",
+        tempoCue: null
+      };
+      continue;
+    }
+    const chosen = analysis.engines.find((e) => e.id === curr.transition_engine);
+    if (chosen) {
+      liveTransitionsMap[curr.song_id] = {
+        nextSongId: next.song_id,
+        nextTitle: next.title,
+        nextKey: analysis.to.effectiveKey,
+        engineId: chosen.id,
+        engineName: chosen.name,
+        icon: chosen.icon,
+        chords: chosen.chords,
+        explanation: chosen.explanation,
+        tempoCue: analysis.tempoCue,
+        tonnetzSvg: chosen.tonnetzSvg
+      };
+    }
+  }
 
   // Authorize Voice Leader
   let isVoiceLeader = false;
@@ -390,6 +443,9 @@ live.get("/services/:id/live", (c) => {
             </div>
           </div>
 
+          {/* Chosen Harmony Transition Bridge Banner (shown at bottom of song when configured) */}
+          <div id="live-transition-banner" class="live-transition-banner" hidden></div>
+
           {/* Voice Leader Prev/Next Song Bar */}
           {isVoiceLeader && items.length > 0 && (
             <div class="live-nav-bar" role="navigation" aria-label="Navegación de canciones">
@@ -442,6 +498,11 @@ live.get("/services/:id/live", (c) => {
       </div>
 
       {/* Live Sync & Stage Controls client-side script */}
+      <script
+        type="application/json"
+        id="live-transitions-data"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(liveTransitionsMap) }}
+      />
       <script dangerouslySetInnerHTML={{
         __html: `
         document.addEventListener('DOMContentLoaded', () => {
@@ -1208,8 +1269,9 @@ live.get("/services/:id/live", (c) => {
             const pos = playableSections.findIndex((s) => s.index === sectionIndex);
             flowStepsEl?.querySelectorAll('.flow-step-pill').forEach((btn, i) => {
               btn.classList.toggle('is-active', i === pos);
-              if (i === pos) {
-                btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+              if (i === pos && flowStepsEl) {
+                const targetLeft = btn.offsetLeft - (flowStepsEl.clientWidth - btn.offsetWidth) / 2;
+                flowStepsEl.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
               }
             });
 
@@ -1410,6 +1472,7 @@ live.get("/services/:id/live", (c) => {
                 activeSongKey = data.key || data.originalKey || '';
                 currentSectionIndex = typeof data.currentSectionIndex === 'number' ? data.currentSectionIndex : null;
                 renderActiveSong(isNewSong);
+                renderLiveTransitionBanner(data.songId);
                 if (data.songId && data.songId !== activeSongId) {
                   activeSongId = data.songId;
                   fetchSongInstrumentParts(activeSongId);
@@ -1427,6 +1490,54 @@ live.get("/services/:id/live", (c) => {
                 window.location.href = '/services/' + serviceId;
               }
             });
+          }
+
+          function renderLiveTransitionBanner(songId) {
+            const banner = document.getElementById('live-transition-banner');
+            const dataEl = document.getElementById('live-transitions-data');
+            if (!banner || !dataEl) return;
+            let map = {};
+            try { map = JSON.parse(dataEl.textContent || '{}'); } catch (_) {}
+            const tr = map[String(songId)];
+            if (!tr) {
+              banner.hidden = true;
+              banner.innerHTML = '';
+              banner.classList.remove('is-none');
+              return;
+            }
+            if (tr.engineId === 'none') {
+              banner.classList.add('is-none');
+              banner.innerHTML =
+                '<div class="live-transition-header">' +
+                  '<div class="live-transition-title">⏸ Sin puente antes de: <strong>' + tr.nextTitle + '</strong> <span class="badge badge-primary badge-sm">' + tr.nextKey + '</span></div>' +
+                  '<span class="live-transition-engine is-none">⏸ Corte / Pausa</span>' +
+                '</div>' +
+                '<p class="live-transition-desc">' + tr.explanation + '</p>';
+              banner.hidden = false;
+              return;
+            }
+            banner.classList.remove('is-none');
+            const chordsHtml = (tr.chords || []).map((ch, idx, arr) => {
+              const cls = idx === 0 ? 'is-start' : idx === arr.length - 1 ? 'is-end' : 'is-bridge';
+              const arrow = idx < arr.length - 1 ? '<span class="harmony-arrow">→</span>' : '';
+              return '<span class="harmony-chord-pill ' + cls + '">' + ch + '</span>' + arrow;
+            }).join('');
+            const tempoHtml = tr.tempoCue
+              ? '<div class="harmony-tempo-cue">⏱ ' + tr.tempoCue + '</div>'
+              : '';
+            const svgHtml = tr.tonnetzSvg
+              ? '<div class="harmony-tonnetz-wrap">' + tr.tonnetzSvg + '</div>'
+              : '';
+            banner.innerHTML =
+              '<div class="live-transition-header">' +
+                '<div class="live-transition-title">🎹 Puente hacia: <strong>' + tr.nextTitle + '</strong> <span class="badge badge-primary badge-sm">' + tr.nextKey + '</span></div>' +
+                '<span class="live-transition-engine">' + tr.icon + ' ' + tr.engineName + '</span>' +
+              '</div>' +
+              '<div class="harmony-chord-strip live-transition-chords">' + chordsHtml + '</div>' +
+              tempoHtml +
+              svgHtml +
+              '<p class="live-transition-desc">' + tr.explanation + '</p>';
+            banner.hidden = false;
           }
 
           connectWebSocket();

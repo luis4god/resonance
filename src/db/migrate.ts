@@ -59,6 +59,14 @@ export async function migrate() {
       db.run("ALTER TABLE setlist_items ADD COLUMN arrangement_flow TEXT");
       console.log("Added arrangement_flow column to setlist_items table.");
     }
+    if (!setlistItemColumns.some((col) => col.name === "transition_engine")) {
+      db.run("ALTER TABLE setlist_items ADD COLUMN transition_engine TEXT");
+      console.log("Added transition_engine column to setlist_items table.");
+    }
+    if (!setlistItemColumns.some((col) => col.name === "transition_chords")) {
+      db.run("ALTER TABLE setlist_items ADD COLUMN transition_chords TEXT");
+      console.log("Added transition_chords column to setlist_items table.");
+    }
 
     console.log("Migrations applied successfully!");
   } catch (error) {

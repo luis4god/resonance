@@ -129,6 +129,8 @@ CREATE TABLE IF NOT EXISTS setlist_items (
   notes TEXT,
   song_key_override TEXT,
   arrangement_flow TEXT,
+  transition_engine TEXT,
+  transition_chords TEXT,
   UNIQUE(setlist_id, position)
 );
 

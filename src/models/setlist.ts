@@ -18,6 +18,8 @@ export interface SetlistItem {
   notes: string | null;
   song_key_override: string | null;
   arrangement_flow: string | null;
+  transition_engine: string | null;
+  transition_chords: string | null;
   band_voice_key: string | null;
   title: string;
   artist: string | null;
@@ -150,6 +152,18 @@ export function updateSetlistItemFlow(itemId: number, flow: string | null): void
     clean || null,
     itemId
   );
+}
+
+export function updateSetlistItemTransition(
+  itemId: number,
+  engine: string | null,
+  chords: string | null
+): void {
+  const cleanEngine = engine ? engine.trim() : "";
+  const cleanChords = chords ? chords.trim() : "";
+  db.prepare(
+    "UPDATE setlist_items SET transition_engine = ?, transition_chords = ? WHERE id = ?"
+  ).run(cleanEngine || null, cleanChords || null, itemId);
 }
 
 export function removeItemFromSetlist(itemId: number): void {

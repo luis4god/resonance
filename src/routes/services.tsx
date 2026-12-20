@@ -5,8 +5,9 @@ import { getAllServices, getServiceWithDetailsById, overrideBand, overrideSoundT
 import { getAllBands, getVoiceLeaderOfBand } from "../models/band.ts";
 import { getAllSoundTeams } from "../models/sound-team.ts";
 import { getAllSongs } from "../models/song.ts";
-import { getOrCreateSetlist, getSetlistItems, addItemToSetlist, removeItemFromSetlist, reorderSetlistItems, finalizeSetlist, addSuggestion, getSuggestions, updateSuggestionStatus, resolveEffectiveKey, updateSetlistItemTone, updateSetlistItemFlow } from "../models/setlist.ts";
+import { getOrCreateSetlist, getSetlistItems, addItemToSetlist, removeItemFromSetlist, reorderSetlistItems, finalizeSetlist, addSuggestion, getSuggestions, updateSuggestionStatus, resolveEffectiveKey, updateSetlistItemTone, updateSetlistItemFlow, updateSetlistItemTransition } from "../models/setlist.ts";
 import { parseChordPro } from "../services/chordpro.ts";
+import { analyzeSetlistTransition } from "../services/harmony-generators.ts";
 import { ALL_MUSICAL_KEYS, getBandSongKeysMap } from "../models/band-song-key.ts";
 import { scheduleServiceWithRotation, reassignSoundTeamAndRescheduleFollowing } from "../services/rotation.ts";
 import {
@@ -83,7 +84,15 @@ function renderSetlistItemsTable(
                 const availableSections = Array.from(
                   new Set(parsedItem.sections.map((s) => s.label).filter((l): l is string => Boolean(l)))
                 );
+                const nextItem = index < items.length - 1 ? items[index + 1] : null;
+                const transition = nextItem ? analyzeSetlistTransition(item, nextItem) : null;
+                const isNoBridge = item.transition_engine === "none";
+                const selectedEngine = transition && item.transition_engine && !isNoBridge
+                  ? transition.engines.find((e) => e.id === item.transition_engine) || null
+                  : null;
+                const colSpanCount = isVoiceLeader && isEditable ? 6 : 5;
                 return (
+                <>
                 <tr>
                   <th scope="row">{index + 1}</th>
                   <td>
@@ -248,6 +257,187 @@ function renderSetlistItemsTable(
                     </td>
                   )}
                 </tr>
+                {transition && (
+                  <tr class="harmony-transition-row">
+                    <td colSpan={colSpanCount} class="harmony-transition-cell">
+                      <details class="harmony-details">
+                        <summary class="harmony-summary">
+                          <span class={`harmony-compat harmony-compat-${transition.compatibility}`} title={transition.compatibilityDetail}>
+                            {transition.compatibility === "smooth" ? "🟢" : transition.compatibility === "step" ? "🟡" : "🔴"}{" "}
+                            {transition.compatibilityLabel}
+                          </span>
+                          <span class="harmony-edge-info">
+                            <span class="text-xs text-secondary">Enlace:</span>{" "}
+                            <strong>{transition.from.lastChord}</strong>
+                            <span class="text-secondary"> → </span>
+                            <strong>{transition.to.firstChord}</strong>
+                            <span class="text-xs text-secondary">
+                              {" "}({transition.from.effectiveKey} → {transition.to.effectiveKey})
+                            </span>
+                          </span>
+                          {isNoBridge ? (
+                            <span class="harmony-none-pill" title="Corte limpio o pausa hablada antes de la siguiente canción">
+                              ⏸ Sin puente
+                            </span>
+                          ) : selectedEngine ? (
+                            <span class="harmony-chosen-pill" title={`Puente guardado para Sala En Vivo (${selectedEngine.name})`}>
+                              ✓ {selectedEngine.icon} {selectedEngine.chords.join(" → ")}
+                            </span>
+                          ) : (
+                            <span class="harmony-quick-preview">
+                              🔺 {transition.engines[0].chords.join(" → ")}
+                            </span>
+                          )}
+                          <span class="harmony-toggle-label">🎹 6 Generadores ▾</span>
+                        </summary>
+
+                        <div class="harmony-drawer">
+                          <div class="harmony-drawer-meta">
+                            <span>
+                              Fin de <strong>{transition.from.title}</strong> ({transition.from.lastChord}) → Inicio de{" "}
+                              <strong>{transition.to.title}</strong> ({transition.to.firstChord})
+                            </span>
+                            {transition.tempoCue && (
+                              <span class="harmony-tempo-cue">⏱ {transition.tempoCue}</span>
+                            )}
+                          </div>
+
+                          <div class="harmony-engines-grid">
+                            {transition.engines.map((eng) => {
+                              const isChosen = item.transition_engine === eng.id;
+                              return (
+                              <div class={`harmony-engine-card harmony-engine-${eng.id}${isChosen ? " is-selected" : ""}`}>
+                                <div class="harmony-engine-header">
+                                  <div>
+                                    <div class="harmony-engine-title">
+                                      <span>{eng.icon}</span> {eng.name}
+                                    </div>
+                                    <div class="harmony-engine-tagline">{eng.tagline}</div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    class="btn btn-outline btn-sm harmony-play-btn"
+                                    data-play-chords={JSON.stringify(eng.chords)}
+                                    title="Escuchar progresión de transición"
+                                  >
+                                    ▶ Escuchar
+                                  </button>
+                                </div>
+
+                                <div class="harmony-chord-strip">
+                                  {eng.chords.map((ch, cIdx) => {
+                                    const isStart = cIdx === 0;
+                                    const isEnd = cIdx === eng.chords.length - 1;
+                                    const pillClass = isStart
+                                      ? "harmony-chord-pill is-start"
+                                      : isEnd
+                                      ? "harmony-chord-pill is-end"
+                                      : "harmony-chord-pill is-bridge";
+                                    return (
+                                      <>
+                                        <span class={pillClass} title={isStart ? "Último acorde canción anterior" : isEnd ? "Primer acorde siguiente canción" : "Acorde puente generado"}>
+                                          {ch}
+                                        </span>
+                                        {cIdx < eng.chords.length - 1 && (
+                                          <span class="harmony-arrow">→</span>
+                                        )}
+                                      </>
+                                    );
+                                  })}
+                                </div>
+
+                                {eng.tonnetzSvg && (
+                                  <div
+                                    class="harmony-tonnetz-wrap"
+                                    dangerouslySetInnerHTML={{ __html: eng.tonnetzSvg }}
+                                  />
+                                )}
+
+                                <p class="harmony-engine-desc">{eng.explanation}</p>
+
+                                <div class="harmony-engine-actions">
+                                  {isChosen ? (
+                                    <>
+                                      <span class="harmony-chosen-badge">✓ Puente elegido (En Vivo)</span>
+                                      {isVoiceLeader && isEditable && (
+                                        <form
+                                          action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
+                                          method="post"
+                                        >
+                                          <input type="hidden" name="clear" value="1" />
+                                          <button type="submit" class="btn btn-outline btn-sm">
+                                            Quitar
+                                          </button>
+                                        </form>
+                                      )}
+                                    </>
+                                  ) : isVoiceLeader && isEditable ? (
+                                    <form
+                                      action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
+                                      method="post"
+                                    >
+                                      <input type="hidden" name="engine" value={eng.id} />
+                                      <input type="hidden" name="chords" value={eng.chords.join(" → ")} />
+                                      <button type="submit" class="btn btn-primary btn-sm">
+                                        Elegir este Puente
+                                      </button>
+                                    </form>
+                                  ) : null}
+                                </div>
+                              </div>
+                              );
+                            })}
+
+                            <div class={`harmony-engine-card harmony-engine-none${isNoBridge ? " is-selected" : ""}`}>
+                              <div class="harmony-engine-header">
+                                <div>
+                                  <div class="harmony-engine-title">
+                                    <span>⏸</span> Sin puente
+                                  </div>
+                                  <div class="harmony-engine-tagline">Corte limpio, pausa hablada u oración</div>
+                                </div>
+                              </div>
+                              <p class="harmony-engine-desc">
+                                Termina <strong>{transition.from.title}</strong> por completo sin enlazar acordes antes de iniciar{" "}
+                                <strong>{transition.to.title}</strong>. En la Sala En Vivo se mostrará el aviso de pausa a la banda.
+                              </p>
+                              <div class="harmony-engine-actions">
+                                {isNoBridge ? (
+                                  <>
+                                    <span class="harmony-chosen-badge">✓ Sin puente elegido (En Vivo)</span>
+                                    {isVoiceLeader && isEditable && (
+                                      <form
+                                        action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
+                                        method="post"
+                                      >
+                                        <input type="hidden" name="clear" value="1" />
+                                        <button type="submit" class="btn btn-outline btn-sm">
+                                          Quitar
+                                        </button>
+                                      </form>
+                                    )}
+                                  </>
+                                ) : isVoiceLeader && isEditable ? (
+                                  <form
+                                    action={`/services/${serviceId}/setlist/items/${item.id}/transition`}
+                                    method="post"
+                                  >
+                                    <input type="hidden" name="engine" value="none" />
+                                    <input type="hidden" name="chords" value="" />
+                                    <button type="submit" class="btn btn-outline btn-sm">
+                                      Elegir Sin puente
+                                    </button>
+                                  </form>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                )}
+                </>
                 );
               })}
             </tbody>
@@ -1716,6 +1906,85 @@ services.get("/:id/setlist", (c) => {
           </div>
         </div>
       </div>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `
+            (function() {
+              if (window.__resonanceHarmonyAudioBound) return;
+              window.__resonanceHarmonyAudioBound = true;
+              const NOTE_MAP = {
+                C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5,
+                'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11
+              };
+              function chordToMidiNotes(chordStr) {
+                const main = String(chordStr || '').split('/')[0].trim();
+                const m = main.match(/^([A-G][#b]?)(.*)$/);
+                if (!m) return [60, 64, 67];
+                const root = NOTE_MAP[m[1]];
+                if (root === undefined) return [60, 64, 67];
+                const suf = m[2] || '';
+                const base = 48 + root; // C3..B3
+                const intervals = [0];
+                if (/dim|°/i.test(suf)) {
+                  intervals.push(3, 6);
+                  if (/7/.test(suf)) intervals.push(9);
+                } else if (/sus4/i.test(suf)) {
+                  intervals.push(5, 7);
+                } else if (/^(m(?!aj)|min|-)/i.test(suf)) {
+                  intervals.push(3, 7);
+                  if (/b5/.test(suf)) intervals[2] = 6;
+                } else {
+                  intervals.push(4, 7);
+                }
+                if (/maj7/i.test(suf)) intervals.push(11);
+                else if (/7/.test(suf) && !/dim/i.test(suf)) intervals.push(10);
+                if (/6/.test(suf)) intervals.push(9);
+                if (/9/.test(suf)) intervals.push(14);
+                return [base - 12, ...intervals.map(i => base + i)];
+              }
+              let activeCtx = null;
+              document.addEventListener('click', function(e) {
+                const btn = e.target.closest('.harmony-play-btn');
+                if (!btn) return;
+                e.preventDefault();
+                let chords = [];
+                try { chords = JSON.parse(btn.getAttribute('data-play-chords') || '[]'); } catch {}
+                if (!chords.length) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (activeCtx) { try { activeCtx.close(); } catch {} }
+                const ctx = new AudioCtx();
+                activeCtx = ctx;
+                const origText = btn.textContent;
+                btn.textContent = '🔊 Sonando...';
+                btn.disabled = true;
+                const dur = 0.95;
+                chords.forEach((ch, idx) => {
+                  const start = ctx.currentTime + idx * dur;
+                  const notes = chordToMidiNotes(ch);
+                  notes.forEach((midi) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+                    gain.gain.setValueAtTime(0.001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.08, start + 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + dur - 0.04);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + dur);
+                  });
+                });
+                setTimeout(() => {
+                  btn.textContent = origText;
+                  btn.disabled = false;
+                }, chords.length * dur * 1000 + 100);
+              });
+            })();
+          `
+        }}
+      />
     </Layout>
   );
 });
@@ -1780,6 +2049,40 @@ services.post("/:id/setlist/items/:itemId/tone", async (c) => {
   } catch (error: any) {
     return c.text(`Error al actualizar el tono: ${error.message}`, 400);
   }
+});
+
+services.post("/:id/setlist/items/:itemId/transition", async (c) => {
+  const id = Number(c.req.param("id"));
+  const itemId = Number(c.req.param("itemId"));
+  const user = c.get("user") as User;
+  const service = getServiceWithDetailsById(id);
+  if (!service) return c.text("Servicio no encontrado", 404);
+
+  let isVoiceLeader = user.system_role === "admin";
+  if (!isVoiceLeader && service.band_id) {
+    const vl = getVoiceLeaderOfBand(service.band_id);
+    if (vl && vl.id === user.id) isVoiceLeader = true;
+  }
+  if (!isVoiceLeader) return c.text("Solo el Voz Líder o Administrador puede elegir el puente.", 403);
+
+  if (service.status === "completed" || service.status === "cancelled") {
+    return c.text("El servicio está cerrado y el repertorio es de solo lectura.", 400);
+  }
+
+  const setlist = getOrCreateSetlist(id, user.id);
+  if (setlist.finalized) {
+    return c.text("El repertorio está finalizado y no se puede editar.", 400);
+  }
+
+  const body = await c.req.parseBody();
+  if (body.clear === "1") {
+    updateSetlistItemTransition(itemId, null, null);
+  } else {
+    const engine = ((body.engine as string) || "").trim();
+    const chords = ((body.chords as string) || "").trim();
+    updateSetlistItemTransition(itemId, engine || null, chords || null);
+  }
+  return c.redirect(`/services/${id}/setlist`);
 });
 
 services.post("/:id/setlist/items/:itemId/flow", async (c) => {
